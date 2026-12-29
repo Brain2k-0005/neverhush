@@ -50,5 +50,6 @@
   "bench_all": "Zusammen",
   "bench_on": "Gemessen auf",
   "bench_how": "So wurde gemessen",
-  "bench_how_text": "Durchschnitt über eine Minute am {{date}}, Version {{version}}, Fenster mit 1440 × 900. Arbeitsspeicher wie im Task-Manager, Prozessor als Anteil an allen Kernen zusammen. Auf anderen Rechnern weichen die Werte ab."
+  "bench_how_text": "Durchschnitt über eine Minute am {{date}}, Version {{version}}, Fenster mit 1440 × 900. Arbeitsspeicher wie im Task-Manager, Prozessor als Anteil an allen Kernen zusammen. Auf anderen Rechnern weichen die Werte ab.",
+  "source": "Quellcode auf GitHub"
 }

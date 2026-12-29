@@ -50,5 +50,6 @@
   "bench_all": "Together",
   "bench_on": "Measured on",
   "bench_how": "How it was measured",
-  "bench_how_text": "Average over one minute on {{date}}, version {{version}}, window at 1440 × 900. Memory is what Task Manager shows, processor is the share of all cores together. On other computers the values differ."
+  "bench_how_text": "Average over one minute on {{date}}, version {{version}}, window at 1440 × 900. Memory is what Task Manager shows, processor is the share of all cores together. On other computers the values differ.",
+  "source": "Source code on GitHub"
 }

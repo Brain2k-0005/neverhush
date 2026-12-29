@@ -50,5 +50,6 @@
   "bench_all": "Au total",
   "bench_on": "Mesuré sur",
   "bench_how": "Comment on a mesuré",
-  "bench_how_text": "Moyenne sur une minute le {{date}}, version {{version}}, fenêtre de 1440 × 900. La mémoire est celle du Gestionnaire des tâches ; le processeur, la part de tous les cœurs réunis. Sur d'autres ordinateurs, les valeurs diffèrent."
+  "bench_how_text": "Moyenne sur une minute le {{date}}, version {{version}}, fenêtre de 1440 × 900. La mémoire est celle du Gestionnaire des tâches ; le processeur, la part de tous les cœurs réunis. Sur d'autres ordinateurs, les valeurs diffèrent.",
+  "source": "Code source sur GitHub"
 }

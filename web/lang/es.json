@@ -50,5 +50,6 @@
   "bench_all": "En total",
   "bench_on": "Medido en",
   "bench_how": "Cómo se midió",
-  "bench_how_text": "Media de un minuto el {{date}}, versión {{version}}, ventana de 1440 × 900. La memoria es la que muestra el Administrador de tareas; el procesador, la parte de todos los núcleos juntos. En otros ordenadores los valores cambian."
+  "bench_how_text": "Media de un minuto el {{date}}, versión {{version}}, ventana de 1440 × 900. La memoria es la que muestra el Administrador de tareas; el procesador, la parte de todos los núcleos juntos. En otros ordenadores los valores cambian.",
+  "source": "Código fuente en GitHub"
 }
