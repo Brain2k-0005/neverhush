@@ -79,6 +79,8 @@ de.FinishedLabel=Du findest Neverhush im Startmenü.
 de.FinishedLabelNoIcons=Du findest Neverhush im Startmenü.
 de.ClickFinish=
 de.ExitSetupMessage=Neverhush ist noch nicht installiert. Möchtest du wirklich abbrechen?
+de.UninstallStatusLabel=Einen Moment, %1 wird entfernt.
+de.UninstalledAll=%1 ist entfernt.
 de.ConfirmUninstall=Möchtest du %1 wirklich entfernen?
 es.WelcomeLabel1=Música que no se detiene
 es.WelcomeLabel2=Vas a instalar Neverhush, un reproductor de música ligero para tu cuenta de Spotify Premium.%n%nNeverhush es un proyecto privado y no está afiliado a Spotify. Esta es una versión de prueba.
@@ -99,6 +101,8 @@ es.FinishedLabel=Encontrarás Neverhush en el menú Inicio.
 es.FinishedLabelNoIcons=Encontrarás Neverhush en el menú Inicio.
 es.ClickFinish=
 es.ExitSetupMessage=Neverhush aún no está instalado. ¿Seguro que quieres cancelar?
+es.UninstallStatusLabel=Un momento, se está quitando %1.
+es.UninstalledAll=%1 se ha quitado.
 es.ConfirmUninstall=¿Seguro que quieres quitar %1?
 fr.WelcomeLabel1=La musique qui ne s'arrête pas
 fr.WelcomeLabel2=Tu vas installer Neverhush, un lecteur de musique léger pour ton compte Spotify Premium.%n%nNeverhush est un projet privé, sans lien avec Spotify. Ceci est une version de test.
@@ -119,6 +123,8 @@ fr.FinishedLabel=Tu trouveras Neverhush dans le menu Démarrer.
 fr.FinishedLabelNoIcons=Tu trouveras Neverhush dans le menu Démarrer.
 fr.ClickFinish=
 fr.ExitSetupMessage=Neverhush n'est pas encore installé. Veux-tu vraiment annuler ?
+fr.UninstallStatusLabel=Un instant, %1 est en cours de suppression.
+fr.UninstalledAll=%1 a été supprimé.
 fr.ConfirmUninstall=Veux-tu vraiment supprimer %1 ?
 
 [CustomMessages]

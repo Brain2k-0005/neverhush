@@ -146,7 +146,7 @@ subprocess.run([setup, "/VERYSILENT", "/LANG=de"], timeout=120)
 subprocess.Popen([app / "unins000.exe"])
 for step in ("sure", "forget", "done"):
     # Boxes from Windows are "#32770", the ones Inno draws itself are forms.
-    box = wait(lambda: next((h for h in windows() if kind(h) in ("#32770", "TTaskDialogForm", "TMessageForm") and text(h)), None), 30)
+    box = wait(lambda: next((h for h in windows() if kind(h) in ("#32770", "TTaskDialogForm", "TMessageForm") and "Neverhush" in text(h)), None), 30)
     if not box:
         break
     time.sleep(.5)
