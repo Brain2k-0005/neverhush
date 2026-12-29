@@ -48,6 +48,9 @@ en.InfoBeforeClickLabel=
 en.WizardLicense=Privacy and terms
 en.LicenseLabel=In short: Neverhush has no server of its own and collects nothing.
 en.LicenseLabel3=Please read this. To continue, you need to accept the terms.
+en.WizardSelectTasks=One more thing
+en.SelectTasksDesc=Then the installation starts.
+en.SelectTasksLabel2=Would you like anything else?
 en.WizardInfoAfter=What happens next
 en.InfoAfterLabel=Almost done.
 en.InfoAfterClickLabel=
@@ -68,6 +71,8 @@ de.LicenseNotAccepted=Ich &lehne die Bedingungen ab
 de.WizardInfoAfter=So geht es weiter
 de.InfoAfterLabel=Fast fertig.
 de.InfoAfterClickLabel=
+de.WizardSelectTasks=Noch eine Kleinigkeit
+de.SelectTasksDesc=Danach geht die Installation los.
 de.SelectTasksLabel2=Möchtest du noch etwas dazu?
 de.FinishedHeadingLabel=Neverhush ist bereit
 de.FinishedLabel=Du findest Neverhush im Startmenü.
@@ -86,6 +91,8 @@ es.LicenseLabel3=Léelo, por favor. Para continuar tienes que aceptar las condic
 es.WizardInfoAfter=Qué pasa ahora
 es.InfoAfterLabel=Ya casi está.
 es.InfoAfterClickLabel=
+es.WizardSelectTasks=Una cosa más
+es.SelectTasksDesc=Después empieza la instalación.
 es.SelectTasksLabel2=¿Quieres añadir algo más?
 es.FinishedHeadingLabel=Neverhush está listo
 es.FinishedLabel=Encontrarás Neverhush en el menú Inicio.
@@ -104,6 +111,8 @@ fr.LicenseLabel3=Lis ceci, s'il te plaît. Pour continuer, tu dois accepter les 
 fr.WizardInfoAfter=Et maintenant ?
 fr.InfoAfterLabel=C'est presque fini.
 fr.InfoAfterClickLabel=
+fr.WizardSelectTasks=Encore une chose
+fr.SelectTasksDesc=Ensuite, l'installation commence.
 fr.SelectTasksLabel2=Veux-tu ajouter autre chose ?
 fr.FinishedHeadingLabel=Neverhush est prêt
 fr.FinishedLabel=Tu trouveras Neverhush dans le menu Démarrer.
@@ -127,7 +136,7 @@ es.Forget=¿Eliminar también tus ajustes, el resumen y los inicios de sesión?%
 fr.Forget=Supprimer aussi tes réglages, le récap et les connexions ?%n%nChoisis « Non » si tu veux réinstaller Neverhush plus tard.
 
 [Tasks]
-Name: desktop; Description: "{cm:Desktop}"
+Name: desktop; Description: "{cm:Desktop}"; Flags: unchecked
 
 [Files]
 Source: "pack\Neverhush\*"; DestDir: "{app}"; Flags: ignoreversion
@@ -147,6 +156,12 @@ begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im Neverhush.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   // The player ends together with Neverhush, but needs a moment to let go of its files.
   if Code = 0 then Sleep(1000);
+end;
+
+// There is no summary page, so the last page before the installation says what the button does.
+procedure CurPageChanged(Page: Integer);
+begin
+  if Page = wpSelectTasks then WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

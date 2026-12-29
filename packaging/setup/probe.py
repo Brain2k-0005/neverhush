@@ -138,6 +138,9 @@ check("everything is gone", bool(wait(lambda: not (app / "Neverhush.exe").exists
 check("not running any more", not running())
 check("silent removal keeps the settings", (data / "keep.txt").is_file())
 
+# The uninstaller deletes itself last. Installing before that would end up with a second one.
+check("the folder is gone too", bool(wait(lambda: not app.exists(), 30)))
+
 print("== remove by hand and forget the settings")
 subprocess.run([setup, "/VERYSILENT", "/LANG=de"], timeout=120)
 subprocess.Popen([app / "unins000.exe"])
