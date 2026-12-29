@@ -129,4 +129,8 @@ The key, the login and Soloist itself are only stored locally and are not part o
 
 ## Credits
 
-The interface is built with [Slint](https://slint.dev) (Royalty-free License). Headlines are set in [Bagel Fat One](https://github.com/JAMO-TYPEFACE/BagelFat), reduced to Latin characters (SIL Open Font License, see `ui/fonts/OFL.txt`).
+The interface is built with [Slint](https://slint.dev) (used under GPL-3.0). Headlines are set in [Bagel Fat One](https://github.com/JAMO-TYPEFACE/BagelFat), reduced to Latin characters (SIL Open Font License, see `ui/fonts/OFL.txt`).
+
+## License
+
+[GPL-3.0](LICENSE). You may use, change and share Neverhush. If you share your own version, its source code has to be available under the same license. Soloist is a separate program by Spotify with its own terms and is not part of this repository.

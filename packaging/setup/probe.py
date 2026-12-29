@@ -116,7 +116,7 @@ for lang in ("en", "de", "es", "fr"):
 
 check("program, start menu, removal entry", (app / "Neverhush.exe").is_file() and links[0].is_file() and entry() == "Neverhush")
 check("no desktop icon unless asked", not links[1].exists())
-check("texts are next to the program", all((app / f).is_file() for f in ("README.txt", "PRIVACY.txt", "LICENSES.txt")))
+check("texts are next to the program", all((app / f).is_file() for f in ("README.txt", "PRIVACY.txt", "LICENSE.txt", "LICENSES.txt")))
 
 print("== update while it runs")
 data.mkdir(exist_ok=True)

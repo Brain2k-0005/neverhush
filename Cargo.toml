@@ -5,6 +5,7 @@ edition = "2024"
 description = "Lightweight music player with Permaplay, plays through Spotify Soloist"
 repository = "https://github.com/Brain2k-0005/neverhush"
 homepage = "https://neverhush.com"
+license = "GPL-3.0-only"
 publish = false
 
 [dependencies]

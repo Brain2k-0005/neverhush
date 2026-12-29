@@ -4,7 +4,7 @@ set -euo pipefail
 root=$(mktemp -d); chmod 755 "$root"
 install -Dm755 "$1/neverhush" "$root/usr/bin/neverhush"
 install -Dm644 "$1/neverhush.png" "$root/usr/share/icons/hicolor/512x512/apps/neverhush.png"
-for f in README.txt PRIVACY.txt LICENSES.txt; do install -Dm644 "$1/$f" "$root/usr/share/doc/neverhush/$f"; done
+for f in README.txt PRIVACY.txt LICENSE.txt LICENSES.txt; do install -Dm644 "$1/$f" "$root/usr/share/doc/neverhush/$f"; done
 mkdir -p "$root/usr/share/applications" "$root/DEBIAN"
 # The same menu entry as in install.sh.
 sed -n '/^\[Desktop Entry\]/,/^DESKTOP$/p' "$1/install.sh" | sed '$d; s|^Exec=.*|Exec=neverhush|' > "$root/usr/share/applications/neverhush.desktop"

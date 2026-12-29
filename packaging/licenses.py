@@ -17,7 +17,7 @@ seen.discard(meta["resolve"]["root"])
 
 STARTS = ("LICEN", "COPYING", "NOTICE", "COPYRIGHT", "UNLICENSE")
 texts, out = {}, ["Neverhush includes these components made by other people. Thank you!\n",
-                  "Slint is used under the Slint Royalty-free License 2.0 (https://slint.dev).\n"]
+                  "Neverhush itself and Slint (https://slint.dev) are used under the GNU GPL 3.0, see LICENSE.txt.\n"]
 for p in sorted((packages[i] for i in seen), key=lambda p: p["name"]):
     out.append(f'{p["name"]} {p["version"]}: {p["license"] or "see license file"}  {p["repository"] or ""}')
     folder = pathlib.Path(p["manifest_path"]).parent

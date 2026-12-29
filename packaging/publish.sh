@@ -20,7 +20,7 @@ git -C "$dir" diff --cached --quiet || git -C "$dir" commit -qm "Neverhush ${1:-
 login push -q origin HEAD:main
 [ -n "${1:-}" ] || exit 0
 sums=$(cd downloads && sha256sum "${packs[@]}")
-note=$(printf 'Test version. Guide: %s/\n\nChecksums (SHA-256):\n```\n%s\n```\n' "$site" "$sums")
+note=$(printf 'Test version. Guide: %s/\n\nSource code (GPL-3.0): https://github.com/Brain2k-0005/neverhush\n\nChecksums (SHA-256):\n```\n%s\n```\n' "$site" "$sums")
 if gh release view "v$1" -R $repo >/dev/null 2>&1; then
   gh release upload "v$1" -R $repo --clobber "${packs[@]/#/downloads/}"; gh release edit "v$1" -R $repo --notes "$note" >/dev/null
 else

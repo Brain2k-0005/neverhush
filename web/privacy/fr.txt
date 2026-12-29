@@ -36,8 +36,9 @@ GitHub : https://docs.github.com/site-policy/privacy-policies
 
 CONDITIONS
 
-- Neverhush est une version de test gratuite pour un usage privé. Il peut
-  contenir des erreurs, et personne ne promet qu'il marchera toujours.
+- Neverhush est un logiciel libre sous GNU General Public License 3.0, voir
+  LICENSE.txt. Ceci est une version de test : elle peut contenir des erreurs et
+  personne ne promet qu'elle marchera toujours.
 - Neverhush ne vient pas de Spotify ; Spotify ne le vérifie pas et ne le
   soutient pas. Spotify ne donne aucune garantie et n'en est pas responsable.
   Spotify peut se prévaloir de ces conditions en tant que tiers bénéficiaire.

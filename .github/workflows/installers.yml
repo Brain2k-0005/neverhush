@@ -24,7 +24,8 @@ jobs:
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           gh run download "$RUN" -n Neverhush-Windows -D got && mkdir pack && (cd pack && 7z x -bso0 ../got/Neverhush-Windows.zip)
-          cp packaging/README.txt pack/Neverhush/; cp web/privacy/en.txt pack/Neverhush/PRIVACY.txt
+          cp packaging/README.txt pack/Neverhush/; cp web/privacy/en.txt pack/Neverhush/PRIVACY.txt; cp LICENSE pack/Neverhush/LICENSE.txt
+          PYTHONUTF8=1 python packaging/licenses.py pack/Neverhush/LICENSES.txt x86_64-pc-windows-msvc
           python packaging/setup/terms.py pack/terms
           MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "/DVersion=$version" packaging/setup/setup.iss
           ls -la Neverhush-Setup.exe
@@ -45,10 +46,11 @@ jobs:
         run: |
           gh run download "$RUN" -n Neverhush-Mac -D got && ditto -x -k got/Neverhush-Mac.zip pack
           python3 -m venv /tmp/v && /tmp/v/bin/pip install -q dmgbuild==2.0.0
-          cp web/privacy/en.txt pack/Neverhush/PRIVACY.txt
+          cp web/privacy/en.txt pack/Neverhush/PRIVACY.txt; cp LICENSE pack/Neverhush/LICENSE.txt
+          python3 packaging/licenses.py pack/Neverhush/LICENSES.txt aarch64-apple-darwin
           # Terms and licenses travel inside the app, so that the window stays tidy.
           app=pack/Neverhush/Neverhush.app
-          cp pack/Neverhush/PRIVACY.txt pack/Neverhush/LICENSES.txt $app/Contents/Resources/
+          cp pack/Neverhush/PRIVACY.txt pack/Neverhush/LICENSE.txt pack/Neverhush/LICENSES.txt $app/Contents/Resources/
           codesign --force --sign - $app && codesign --verify --strict $app
           /tmp/v/bin/dmgbuild -s packaging/setup/dmg.py -D app=$app -D readme=packaging/README.txt Neverhush Neverhush-Mac.dmg
           ls -la Neverhush-Mac.dmg
@@ -74,7 +76,8 @@ jobs:
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           gh run download "$RUN" -n Neverhush-Linux -D got && mkdir pack && tar -xzf got/Neverhush-Linux.tar.gz -C pack
-          cp packaging/README.txt packaging/install.sh pack/Neverhush/; cp web/privacy/en.txt pack/Neverhush/PRIVACY.txt
+          cp packaging/README.txt packaging/install.sh pack/Neverhush/; cp web/privacy/en.txt pack/Neverhush/PRIVACY.txt; cp LICENSE pack/Neverhush/LICENSE.txt
+          python3 packaging/licenses.py pack/Neverhush/LICENSES.txt x86_64-unknown-linux-gnu
           bash packaging/setup/deb.sh pack/Neverhush "$version" Neverhush-Linux.deb
           tar -czf Neverhush-Linux.tar.gz -C pack Neverhush
           dpkg-deb -I Neverhush-Linux.deb; dpkg-deb -c Neverhush-Linux.deb
