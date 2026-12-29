@@ -143,11 +143,13 @@ check("the folder is gone too", bool(wait(lambda: not app.exists(), 30)))
 
 print("== remove by hand and forget the settings")
 subprocess.run([setup, "/VERYSILENT", "/LANG=de"], timeout=120)
+others = set(windows())
 subprocess.Popen([app / "unins000.exe"])
 for step in ("sure", "forget", "done"):
     # Boxes from Windows are "#32770", the ones Inno draws itself are forms.
-    box = wait(lambda: next((h for h in windows() if kind(h) in ("#32770", "TTaskDialogForm", "TMessageForm") and "Neverhush" in text(h)), None), 30)
+    box = wait(lambda: next((h for h in windows() if kind(h) in ("#32770", "TTaskDialogForm", "TMessageForm") and h not in others), None), 30)
     if not box:
+        print(step, "no box, but", [(kind(h), text(h)) for h in windows() if h not in others])
         break
     time.sleep(.5)
     ImageGrab.grab().save(out / f"remove-{step}.png")
