@@ -267,6 +267,12 @@ export global View {
     /// missing, loading, failed, key, starting, pair or ready
     in property <string> player: "starting";
     in property <int> player-percent;
+    /// Is Neverhush still reading the library? The wizard waits for that.
+    in property <bool> syncing;
+    in property <int> sync-percent;
+    in property <string> sync-text;
+    /// Reading takes very long or is on hold, so the app may also be opened without it.
+    in property <bool> sync-optional;
     /// Step of the setup wizard, -1 means closed.
     in property <int> wizard: -1;
     in property <string> toast;

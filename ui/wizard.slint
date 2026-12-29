@@ -48,6 +48,22 @@ component Done inherits HorizontalLayout {
     }
 }
 
+component Bar inherits Rectangle {
+    in property <int> percent;
+    height: 8px;
+    border-radius: 4px;
+    background: #ffffff24;
+    accessible-role: progress-indicator;
+    accessible-value: root.percent;
+    Rectangle {
+        x: 0;
+        width: parent.width * root.percent / 100;
+        border-radius: 4px;
+        background: View.accent;
+        animate width { duration: Motion.time(400ms); easing: Motion.glide; }
+    }
+}
+
 component Fact inherits HorizontalLayout {
     in property <string> title;
     in property <string> text;
@@ -180,18 +196,7 @@ component PlayerStep inherits VerticalLayout {
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
-                Rectangle {
-                    height: 8px;
-                    border-radius: 4px;
-                    background: #ffffff24;
-                    Rectangle {
-                        x: 0;
-                        width: parent.width * View.player-percent / 100;
-                        border-radius: 4px;
-                        background: View.accent;
-                        animate width { duration: Motion.time(200ms); }
-                    }
-                }
+                Bar { percent: View.player-percent; }
             }
             Text {
                 width: 44px;
@@ -344,6 +349,44 @@ component LookStep inherits VerticalLayout {
     }
 }
 
+/// The last wait: from here on, everything in the app is there right away.
+component SyncStep inherits VerticalLayout {
+    spacing: 26px;
+    Headline {
+        title: @tr("Getting your music ready");
+        text: @tr("Neverhush reads your playlists once, slowly enough that Spotify doesn't throttle it. After that it only fetches what has changed.");
+    }
+    VerticalLayout {
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 14px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Bar { percent: View.sync-percent; }
+            }
+            Text {
+                width: 48px;
+                text: View.sync-percent + " %";
+                color: Theme.ink;
+                font-size: 15px;
+                font-weight: 600;
+                horizontal-alignment: right;
+            }
+        }
+        Text {
+            text: View.sync-text;
+            color: Theme.soft;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+    }
+    Fact {
+        title: View.playing && View.title != "" ? @tr("Now playing: {}", View.title) : @tr("You can already listen");
+        text: @tr("Open Spotify on your phone, choose “Neverhush” as the device and start a song. It plays on this PC and you control it from your phone.");
+    }
+}
+
 component EndStep inherits VerticalLayout {
     private property <bool> complete: View.player == "ready";
     spacing: 28px;
@@ -387,7 +430,7 @@ export component Wizard inherits Rectangle {
     private property <int> step: View.wizard;
     private property <length> card-width: min(720px, root.width - 60px);
     // Player and pairing are required, the rest can also be done later.
-    private property <bool> blocked: (root.step == 1 && View.player != "pair" && View.player != "ready") || (root.step == 2 && View.player != "ready");
+    private property <bool> blocked: (root.step == 1 && View.player != "pair" && View.player != "ready") || (root.step == 2 && View.player != "ready") || (root.step == 5 && View.syncing && !View.sync-optional);
 
     // Intercepts clicks on everything behind it.
     TouchArea { }
@@ -432,7 +475,8 @@ export component Wizard inherits Rectangle {
                 if root.step == 2 : PairStep { }
                 if root.step == 3 : LibraryStep { }
                 if root.step == 4 : LookStep { }
-                if root.step == 5 : EndStep { }
+                if root.step == 5 && View.syncing : SyncStep { }
+                if root.step == 5 && !View.syncing : EndStep { }
             }
         }
 
@@ -452,8 +496,8 @@ export component Wizard inherits Rectangle {
                 clicked => { Do.finish(); }
             }
             TextButton {
-                text: root.step == 0 ? @tr("Let's go") : root.step == 5 ? @tr("Open Neverhush") : root.step == 3 && !View.connected ? @tr("Skip") : @tr("Next");
-                primary: true;
+                text: root.step == 0 ? @tr("Let's go") : root.step == 5 ? (View.syncing && View.sync-optional ? @tr("Open anyway") : @tr("Open Neverhush")) : root.step == 3 && !View.connected ? @tr("Skip") : @tr("Next");
+                primary: root.step != 5 || !View.syncing;
                 enabled: !root.blocked;
                 clicked => {
                     if (root.step == 5) { Do.finish(); } else { Do.open-wizard(root.step + 1); }

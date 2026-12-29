@@ -13,7 +13,7 @@ WHAT YOU NEED
 - Spotify Premium. It does not work without it.
 - Internet. The music streams live, nothing plays offline.
 - Spotify on your phone or PC, on the same Wi-Fi. Only for the setup.
-- About five minutes.
+- About five minutes, then Neverhush reads your playlists once.
 - Windows 10 or 11, a Mac with an Apple chip (M1 or newer) and macOS 13 or
   later, or Linux on a regular PC (x86_64). Macs with an Intel chip don't
   work, because Spotify doesn't offer the player for them.

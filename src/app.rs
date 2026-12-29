@@ -142,6 +142,12 @@ pub struct App {
     library: Vec<Collection>,
     members: Members,
     learning: bool,
+    /// Pages already read from the playlist that is currently in progress.
+    pages_read: usize,
+    /// Has Spotify sent the playlists since signing in?
+    library_known: bool,
+    /// Spotify wants a break or the network is having trouble, reading the library is on hold.
+    sync_stuck: Option<String>,
     /// Playlists that are currently being changed.
     changing: HashSet<String>,
     /// When the playlists were last fetched.
@@ -292,6 +298,9 @@ impl App {
             library: Vec::new(),
             members,
             learning: false,
+            pages_read: 0,
+            library_known: false,
+            sync_stuck: None,
             changing: HashSet::new(),
             listed: Instant::now(),
             syncing: false,
@@ -369,8 +378,14 @@ impl App {
         v.set_connected(self.api.has_login());
         v.set_language(lang::current().into());
         self.show_player("starting");
-        // Anyone who is already set up shouldn't see the wizard again.
-        v.set_wizard(if self.settings.welcomed || !self.settings.client_id.is_empty() { -1 } else { 0 });
+        // Anyone who is already set up shouldn't see the wizard again. Whoever closed Neverhush while it was still
+        // reading the playlists ends up there again.
+        v.set_wizard(match (self.settings.welcomed, self.settings.client_id.is_empty()) {
+            (true, _) => -1,
+            (false, true) => 0,
+            (false, false) => if self.api.has_login() { 5 } else { 3 },
+        });
+        self.show_sync();
 
         let d = self.ui.global::<Do>();
         d.on_toggle_play(|| post(App::toggle_play));
@@ -2204,6 +2219,8 @@ impl App {
     fn disconnect(&mut self) {
         self.api.logout();
         self.library.clear();
+        self.library_known = false;
+        self.sync_stuck = None;
         self.members.clear(&self.dir);
         self.moves.clear();
         self.saved = None;
@@ -2219,6 +2236,29 @@ impl App {
         v.set_connected(false);
         v.set_can_like(false);
         v.set_account(SharedString::default());
+        self.show_sync();
+    }
+
+    /// How far along Neverhush is with the library. The wizard only opens the app once everything has been read.
+    fn show_sync(&self) {
+        let v = self.view();
+        if !v.get_connected() {
+            return v.set_syncing(false);
+        }
+        let now = self.members.progress(&self.library, self.pages_read);
+        let minutes = (now.pages_left as u64 * crate::spotify::CALM.as_secs()).div_ceil(60);
+        v.set_syncing(!self.library_known || now.pages_left > 0);
+        v.set_sync_percent(if self.library_known { now.percent } else { 0 });
+        v.set_sync_text(match (&self.sync_stuck, self.library_known) {
+            (Some(why), _) => fill("{} Neverhush will try again shortly.", &[why]).into(),
+            (None, false) => tr("Loading your playlists.").into(),
+            (None, true) => {
+                let (done, all) = now.lists;
+                fill("Playlist {} of {}, about {} min left", &[&(done + 1).min(all), &all, &minutes]).into()
+            }
+        });
+        // Nobody should be locked out because Spotify wants a long break or there are hundreds of playlists.
+        v.set_sync_optional(self.sync_stuck.is_some() || minutes > 10);
     }
 
     fn load_library(&mut self) {
@@ -2290,6 +2330,8 @@ impl App {
                     Err(e) => {
                         let hint = fill("{} Neverhush will try again shortly.", &[&e]);
                         a.view().set_library_hint(hint.into());
+                        a.sync_stuck = Some(e.to_string());
+                        a.show_sync();
                         Timer::single_shot(again_in(&e, attempt), move || {
                             post(move |a| a.load_playlists(attempt + 1));
                         });
@@ -2300,6 +2342,10 @@ impl App {
     }
 
     fn show_library(&mut self, lists: Vec<Collection>) {
+        self.library_known = true;
+        if !self.learning {
+            self.sync_stuck = None;
+        }
         if !lists.is_empty() && lists == self.library {
             self.learn_members();
             return;
@@ -2480,7 +2526,7 @@ impl App {
             let result = match known {
                 Some(true) => api.remove_from_playlist(&list, &uri).map(|()| true),
                 Some(false) => api.add_to_playlist(&list, &uri).map(|()| true),
-                None => api.members(&list).and_then(|songs| {
+                None => api.members(&list, |_| {}).and_then(|songs| {
                     let new = !songs.contains(&uri);
                     if new { api.add_to_playlist(&list, &uri).map(|()| true) } else { Ok(false) }
                 }),
@@ -2523,29 +2569,43 @@ impl App {
         let todo = self.members.outdated(&self.library);
         if todo.is_empty() {
             self.show_members();
+            self.show_sync();
             return;
         }
         self.learning = true;
+        self.pages_read = 0;
+        self.sync_stuck = None;
+        self.show_sync();
         let api = self.api.clone();
         thread::spawn(move || {
-            let mut failed = false;
+            let mut failed = None;
             for (list, snapshot) in todo {
-                let songs = match api.members(&list) {
+                let read = |pages| {
+                    post(move |a| {
+                        a.pages_read = pages;
+                        a.show_sync();
+                    })
+                };
+                let songs = match api.members(&list, read) {
                     Ok(songs) => songs,
                     // Spotify doesn't hand out this playlist, don't keep asking again.
                     Err(Error::Status(403 | 404)) => Vec::new(),
-                    Err(_) => {
-                        failed = true;
+                    Err(e) => {
+                        failed = Some(e.to_string());
                         break;
                     }
                 };
                 let from = api.clone();
                 post(move |a| {
+                    a.pages_read = 0;
                     // During a change of our own, what was read may already be outdated, so try again later.
                     if Arc::ptr_eq(&a.api, &from) && from.has_login() && !a.changing.contains(&list) {
                         a.members.learn(list, snapshot, &songs);
+                        // Save right away, so that nothing has to be read twice after closing in between.
+                        a.members.save(&a.dir);
                         a.show_members();
                     }
+                    a.show_sync();
                 });
                 thread::sleep(crate::spotify::CALM);
             }
@@ -2554,8 +2614,10 @@ impl App {
                 if !Arc::ptr_eq(&a.api, &api) || !api.has_login() {
                     return;
                 }
-                a.members.save(&a.dir);
-                let pause = Duration::from_secs(if failed { api.break_left().unwrap_or(0).max(60) } else { 2 });
+                a.pages_read = 0;
+                let pause = Duration::from_secs(if failed.is_some() { api.break_left().unwrap_or(0).max(60) } else { 2 });
+                a.sync_stuck = failed;
+                a.show_sync();
                 if !a.members.outdated(&a.library).is_empty() {
                     Timer::single_shot(pause, || post(App::learn_members));
                 }

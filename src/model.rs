@@ -42,6 +42,8 @@ pub struct Collection {
     pub editable: bool,
     /// A playlist's snapshot, changes with its contents.
     pub snapshot: String,
+    /// How many songs a playlist has, if Spotify says so.
+    pub songs: usize,
 }
 
 /// A device on which Spotify is currently open.

@@ -2,6 +2,7 @@
 //! playlist once and after that only when it has changed.
 
 use crate::model::Collection;
+use crate::spotify::PAGE;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -23,6 +24,15 @@ pub struct Members(HashMap<String, Entry>);
 
 fn short(uri: &str) -> u64 {
     u64::from_be_bytes(Sha256::digest(uri)[..8].try_into().unwrap())
+}
+
+/// How far reading the playlists has come, counted in pages, because long playlists take longer.
+#[derive(Debug, PartialEq)]
+pub struct Progress {
+    pub percent: i32,
+    /// Playlists that are done, and all of them.
+    pub lists: (usize, usize),
+    pub pages_left: usize,
 }
 
 impl Members {
@@ -47,6 +57,21 @@ impl Members {
         self.0.retain(|uri, _| own.iter().any(|c| c.uri == *uri));
         let old = |c: &&&Collection| self.0.get(&c.uri).is_none_or(|e| e.snapshot != c.snapshot);
         own.iter().filter(old).map(|c| (c.uri.clone(), c.snapshot.clone())).collect()
+    }
+
+    /// `read` is the number of pages already read from the playlist that is currently in progress.
+    pub fn progress(&self, lists: &[Collection], read: usize) -> Progress {
+        let pages = |c: &Collection| c.songs.div_ceil(PAGE).max(1);
+        let (mut all, mut left, mut lists_all, mut lists_done) = (0, 0, 0, 0);
+        for c in lists.iter().filter(|c| c.editable) {
+            all += pages(c);
+            lists_all += 1;
+            if self.0.get(&c.uri).is_some_and(|e| e.snapshot == c.snapshot) { lists_done += 1 } else { left += pages(c) }
+        }
+        // As long as a playlist is missing, there is at least one page to go.
+        let left = if left == 0 { 0 } else { left.saturating_sub(read).max(1) };
+        let percent = if left == 0 { 100 } else { ((all - left) * 100 / all) as i32 };
+        Progress { percent, lists: (lists_done, lists_all), pages_left: left }
     }
 
     pub fn learn(&mut self, list: String, snapshot: String, songs: &[String]) {
@@ -89,6 +114,21 @@ mod tests {
         assert!(m.outdated(&lists).is_empty());
         assert_eq!(m.outdated(&[list("a", "2", true)]), [("a".to_string(), "2".to_string())]);
         assert_eq!(m.has("b", "x"), None, "deleted playlists are forgotten");
+    }
+
+    #[test]
+    fn progress_counts_pages_and_reaches_the_end() {
+        let sized = |uri: &str, songs: usize| Collection { songs, ..list(uri, "1", true) };
+        let lists = [sized("a", 0), sized("b", 151), list("other", "1", false)];
+        let mut m = Members::default();
+        assert_eq!(m.progress(&lists, 0), Progress { percent: 0, lists: (0, 2), pages_left: 5 });
+        m.learn("a".into(), "1".into(), &[]);
+        assert_eq!(m.progress(&lists, 0), Progress { percent: 20, lists: (1, 2), pages_left: 4 });
+        assert_eq!(m.progress(&lists, 2).percent, 60);
+        assert_eq!(m.progress(&lists, 9).pages_left, 1, "longer than Spotify said, but not done yet");
+        m.learn("b".into(), "1".into(), &[]);
+        assert_eq!(m.progress(&lists, 0), Progress { percent: 100, lists: (2, 2), pages_left: 0 });
+        assert_eq!(m.progress(&[], 0).percent, 100, "someone without playlists doesn't have to wait");
     }
 
     #[test]

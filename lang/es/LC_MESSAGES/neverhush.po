@@ -1124,3 +1124,24 @@ msgstr "Descarga Soloist directamente de Spotify, unos 10 MB. Spotify no ofrece 
 
 msgid "No internet. Neverhush only works with a connection."
 msgstr "Sin internet. Neverhush solo funciona con conexión."
+
+msgid "Getting your music ready"
+msgstr "Preparando tu música"
+
+msgid "Neverhush reads your playlists once, slowly enough that Spotify doesn't throttle it. After that it only fetches what has changed."
+msgstr "Neverhush lee tus playlists una vez, lo bastante despacio para que Spotify no lo frene. Después solo busca lo que ha cambiado."
+
+msgid "Playlist {} of {}, about {} min left"
+msgstr "Playlist {} de {}, quedan unos {} min"
+
+msgid "Now playing: {}"
+msgstr "Suena ahora: {}"
+
+msgid "You can already listen"
+msgstr "Ya puedes escuchar música"
+
+msgid "Open Spotify on your phone, choose “Neverhush” as the device and start a song. It plays on this PC and you control it from your phone."
+msgstr "Abre Spotify en el móvil, elige «Neverhush» como dispositivo y pon una canción. Suena en este PC y la controlas desde el móvil."
+
+msgid "Open anyway"
+msgstr "Abrir de todos modos"

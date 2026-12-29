@@ -1,6 +1,6 @@
 - Spotify Premium. It does not work without it.
 - Internet. The music streams live, nothing plays offline.
 - Spotify on your phone or PC, on the same Wi-Fi. Only for the setup.
-- About five minutes.
+- About five minutes, then Neverhush reads your playlists once.
 
 Neverhush is installed only for your Windows account and needs no administrator rights. You can remove it at any time in the Windows settings under "Apps".

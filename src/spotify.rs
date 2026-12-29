@@ -329,8 +329,8 @@ impl Api {
     }
 
     /// Addresses of all songs in a playlist. Takes its time, so that Spotify doesn't throttle: nobody waits for this,
-    /// and right after installing there may be hundreds of pages.
-    pub fn members(&self, playlist: &str) -> Result<Vec<String>> {
+    /// and right after installing there may be hundreds of pages. `read` hears about every finished page.
+    pub fn members(&self, playlist: &str, read: impl Fn(usize)) -> Result<Vec<String>> {
         let (mut all, mut offset) = (Vec::new(), 0);
         loop {
             let (tracks, total) = self.tracks(playlist, offset)?;
@@ -340,6 +340,7 @@ impl Api {
             if done {
                 return Ok(all);
             }
+            read(offset / PAGE);
             thread::sleep(CALM);
         }
     }
@@ -780,7 +781,7 @@ fn playlist(p: &Value, me: &str) -> Collection {
     let id = text(&p["owner"]["id"]);
     let by = (!id.is_empty()).then(|| Person { uri: format!("spotify:user:{id}"), name: text(&p["owner"]["display_name"]) });
     let by = by.map(|b| if b.name.is_empty() { Person { name: id, ..b } } else { b });
-    Collection { uri: text(&p["uri"]), title: text(&p["name"]), subtitle, by, covers: covers(&p["images"]), editable, snapshot: text(&p["snapshot_id"]) }
+    Collection { uri: text(&p["uri"]), title: text(&p["name"]), subtitle, by, covers: covers(&p["images"]), editable, snapshot: text(&p["snapshot_id"]), songs: total.unwrap_or(0) as usize }
 }
 
 #[cfg(test)]

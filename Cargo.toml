@@ -1,6 +1,6 @@
 [package]
 name = "neverhush"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 description = "Lightweight music player with Permaplay, plays through Spotify Soloist"
 repository = "https://github.com/Brain2k-0005/neverhush"
