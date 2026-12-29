@@ -48,11 +48,11 @@ jobs:
           python3 -m venv /tmp/v && /tmp/v/bin/pip install -q dmgbuild==2.0.0
           cp web/privacy/en.txt pack/Neverhush/PRIVACY.txt; cp LICENSE pack/Neverhush/LICENSE.txt
           python3 packaging/licenses.py pack/Neverhush/LICENSES.txt aarch64-apple-darwin
-          # Terms and licenses travel inside the app, so that the window stays tidy.
+          # Guide, terms and licenses travel inside the app, so that the window stays tidy.
           app=pack/Neverhush/Neverhush.app
-          cp pack/Neverhush/PRIVACY.txt pack/Neverhush/LICENSE.txt pack/Neverhush/LICENSES.txt $app/Contents/Resources/
+          cp packaging/README.txt pack/Neverhush/PRIVACY.txt pack/Neverhush/LICENSE.txt pack/Neverhush/LICENSES.txt $app/Contents/Resources/
           codesign --force --sign - $app && codesign --verify --strict $app
-          /tmp/v/bin/dmgbuild -s packaging/setup/dmg.py -D app=$app -D readme=packaging/README.txt Neverhush Neverhush-Mac.dmg
+          /tmp/v/bin/dmgbuild -s packaging/setup/dmg.py -D app=$app Neverhush Neverhush-Mac.dmg
           ls -la Neverhush-Mac.dmg
       - name: Open it, copy the app, start it
         run: |
