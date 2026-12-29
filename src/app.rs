@@ -215,6 +215,37 @@ fn or_directly(started: Result<(), Error>, player: Option<Remote>, uri: &str) ->
     }
 }
 
+/// Everything for the shelves on the start page: heard recently, played often, saved albums and podcasts.
+type StartPage = (Vec<Collection>, Vec<Collection>, [Vec<Collection>; 2]);
+
+fn start_page(api: &Api) -> Result<StartPage, Error> {
+    /// One missing shelf doesn't matter, but during a break all of them would be missing.
+    fn or_empty<T: Default>(shelf: Result<T, Error>) -> Result<T, Error> {
+        if let Err(Error::Slow(_)) = shelf { shelf } else { Ok(shelf.unwrap_or_default()) }
+    }
+    let mut albums = Vec::<Collection>::new();
+    for t in api.recent()?.into_iter().filter(|t| !t.album_uri.is_empty()) {
+        if !albums.iter().any(|a| a.uri == t.album_uri) {
+            albums.push(Collection {
+                uri: t.album_uri,
+                title: t.album,
+                subtitle: t.artist,
+                by: t.by.first().cloned(),
+                covers: t.covers,
+                ..Default::default()
+            });
+        }
+    }
+    let top = or_empty(api.top_tracks())?.into_iter().map(|t| Collection {
+        uri: t.uri,
+        title: t.title,
+        subtitle: t.artist,
+        covers: t.covers,
+        ..Default::default()
+    });
+    Ok((albums, top.collect(), [or_empty(api.saved_albums())?, or_empty(api.saved_shows())?]))
+}
+
 /// When to try again after an error: when Spotify says so, otherwise with growing distance.
 fn again_in(e: &Error, attempt: u32) -> Duration {
     Duration::from_secs(if let Error::Slow(s) = e { *s } else { 2 << attempt.min(4) })
@@ -2184,13 +2215,16 @@ impl App {
         let v = self.view();
         v.set_shelves(ModelRc::default());
         v.set_library_hint(SharedString::default());
+        v.set_home_hint(SharedString::default());
         v.set_connected(false);
         v.set_can_like(false);
         v.set_account(SharedString::default());
     }
 
     fn load_library(&mut self) {
-        self.background(
+        self.view().set_home_hint(tr("Loading.").into());
+        self.insist(
+            0,
             |api| api.my_name().map(|name| (name, api.can_edit())),
             |a, (name, can_edit)| {
                 a.view().set_account(name.into());
@@ -2198,49 +2232,45 @@ impl App {
             },
         );
         self.load_playlists(0);
-        self.background(
-            |api| {
-                let recent = api.recent()?;
-                let mut albums = Vec::<Collection>::new();
-                for t in recent.iter().filter(|t| !t.album_uri.is_empty()) {
-                    if !albums.iter().any(|a| a.uri == t.album_uri) {
-                        albums.push(Collection {
-                            uri: t.album_uri.clone(),
-                            title: t.album.clone(),
-                            subtitle: t.artist.clone(),
-                            by: t.by.first().cloned(),
-                            covers: t.covers.clone(),
-                            ..Default::default()
-                        });
-                    }
-                }
-                let top = api.top_tracks().unwrap_or_default();
-                let top = top
-                    .into_iter()
-                    .map(|t| Collection {
-                        uri: t.uri,
-                        title: t.title,
-                        subtitle: t.artist,
-                        covers: t.covers,
-                        ..Default::default()
-                    })
-                    .collect();
-                let saved = [api.saved_albums().unwrap_or_default(), api.saved_shows().unwrap_or_default()];
-                Ok((albums, top, saved))
-            },
-            |a, (recent, top, saved)| {
-                let [albums, shows] = saved.clone();
-                a.saved = Some(saved);
-                a.show_library_rows();
-                a.show_shelves(vec![
-                    (tr("Keep listening"), recent),
-                    (tr("Often played"), top),
-                    (tr("Your albums"), albums),
-                    (tr("Your podcasts"), shows),
-                ]);
-            },
-        );
+        self.insist(0, start_page, |a, (recent, top, saved)| {
+            let [albums, shows] = saved.clone();
+            a.saved = Some(saved);
+            a.view().set_home_hint(SharedString::default());
+            a.show_library_rows();
+            a.show_shelves(vec![
+                (tr("Keep listening"), recent),
+                (tr("Often played"), top),
+                (tr("Your albums"), albums),
+                (tr("Your podcasts"), shows),
+            ]);
+        });
         self.check_like();
+    }
+
+    /// Like `background`, but for things that are only fetched once at startup: if Spotify wants a break or the
+    /// network is having trouble, it tries again until it works.
+    fn insist<T: Send + 'static>(&self, attempt: u32, work: fn(&Api) -> Result<T, Error>, then: fn(&mut App, T)) {
+        let api = self.api.clone();
+        if !api.has_login() {
+            return;
+        }
+        thread::spawn(move || {
+            let result = work(&api);
+            post(move |a| {
+                // Signed out or reconnected in the meantime?
+                if !Arc::ptr_eq(&a.api, &api) || !api.has_login() {
+                    return;
+                }
+                match result {
+                    Ok(v) => then(a, v),
+                    Err(e @ (Error::Slow(_) | Error::Other(_))) => {
+                        a.view().set_home_hint(fill("{} Neverhush will try again shortly.", &[&e]).into());
+                        Timer::single_shot(again_in(&e, attempt), move || post(move |a| a.insist(attempt + 1, work, then)));
+                    }
+                    Err(e) => a.failed(e),
+                }
+            });
+        });
     }
 
     /// Fetches the playlists and doesn't give up if Spotify is throttling or the network is having trouble.

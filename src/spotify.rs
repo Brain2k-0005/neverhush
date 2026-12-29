@@ -108,11 +108,23 @@ impl Api {
             .http_status_as_error(false)
             .build()
             .into();
+        // Demo pictures and tests talk to a server on this machine that plays Spotify.
+        #[cfg(feature = "demo")]
+        if let Ok(base) = std::env::var("NEVERHUSH_API") {
+            let token = Token { access: "demo".into(), expires: Instant::now() + Duration::from_secs(3600) };
+            let mut api = Self::with(client_id, file, agent);
+            (api.base, api.token) = (base, Mutex::new(Some(token)));
+            return api;
+        }
+        Self::with(client_id, file, agent)
+    }
+
+    fn with(client_id: &str, file: PathBuf, agent: ureq::Agent) -> Self {
         Self { base: API.into(), client_id: client_id.into(), file, agent, token: Mutex::new(None), can_edit: AtomicBool::new(false), me: Mutex::default(), quiet_until: Mutex::default() }
     }
 
     pub fn has_login(&self) -> bool {
-        !self.client_id.is_empty() && self.file.is_file()
+        (!self.client_id.is_empty() && self.file.is_file()) || self.base != API
     }
 
     pub fn can_edit(&self) -> bool {

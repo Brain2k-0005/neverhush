@@ -179,6 +179,12 @@ export component StartPage inherits ScrollView {
             }
         }
         for shelf in View.shelves : ShelfRow { shelf: shelf; }
+        if View.connected && View.home-hint != "" && View.shelves.length == 0 : Text {
+            text: View.home-hint;
+            color: Theme.soft;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
         if View.queue.length > 0 && !View.connected : VerticalLayout {
             spacing: 8px;
             Text {
