@@ -1,0 +1,156 @@
+"""Only for the build machine: clicks through the Windows installer in every language and takes a picture of each page.
+
+Then checks updating while Neverhush runs, and removing it: probe.py <installer> <picture folder>
+"""
+import ctypes, os, pathlib, subprocess, sys, time, winreg
+from ctypes import wintypes
+from PIL import ImageGrab
+
+setup, out = os.path.abspath(sys.argv[1]), pathlib.Path(sys.argv[2])
+out.mkdir(parents=True, exist_ok=True)
+u = ctypes.windll.user32
+u.SetProcessDPIAware()
+app = pathlib.Path(os.environ["LOCALAPPDATA"]) / "Programs/Neverhush"
+data = pathlib.Path(os.environ["USERPROFILE"]) / ".neverhush"
+links = [pathlib.Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Neverhush.lnk", pathlib.Path(os.environ["USERPROFILE"]) / "Desktop/Neverhush.lnk"]
+each = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+
+def text(h):
+    b = ctypes.create_unicode_buffer(400)
+    u.GetWindowTextW(h, b, 400)
+    return b.value
+
+
+def kind(h):
+    b = ctypes.create_unicode_buffer(100)
+    u.GetClassNameW(h, b, 100)
+    return b.value
+
+
+def windows(parent=None):
+    found = []
+    add = each(lambda h, _: found.append(h) or True)
+    u.EnumChildWindows(parent, add, 0) if parent else u.EnumWindows(add, 0)
+    return [h for h in found if u.IsWindowVisible(h)]
+
+
+def wait(what, seconds=40):
+    end = time.time() + seconds
+    while time.time() < end:
+        if got := what():
+            return got
+        time.sleep(.2)
+    return None
+
+
+def wizard():
+    return next((h for h in windows() if kind(h) == "TWizardForm"), None)
+
+
+def picture(h, name):
+    u.SetForegroundWindow(h)
+    time.sleep(.5)
+    r = wintypes.RECT()
+    u.GetWindowRect(h, ctypes.byref(r))
+    ImageGrab.grab((r.left, r.top, r.right, r.bottom)).save(out / f"{name}.png")
+
+
+def click(h):
+    u.PostMessageW(h, 0x00F5, 0, 0)
+
+
+def running():
+    return "Neverhush.exe" in subprocess.run(["tasklist"], capture_output=True, text=True).stdout
+
+
+def entry():
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F0B0C0E-6C1B-4B7E-9E53-6E6576657268}_is1") as k:
+            return winreg.QueryValueEx(k, "DisplayName")[0]
+    except OSError:
+        return None
+
+
+def check(name, good):
+    print("ok  " if good else "BAD ", name, flush=True)
+    bad.append(name) if not good else None
+
+
+bad = []
+for lang in ("en", "de", "es", "fr"):
+    subprocess.Popen([setup, f"/LANG={lang}"])
+    h = wait(wizard)
+    if not h:
+        ImageGrab.grab().save(out / f"{lang}-nothing.png")
+        check(f"{lang}: window opens", False)
+        continue
+    pages = 0
+    for page in range(1, 20):
+        time.sleep(.6)
+        if not u.IsWindow(h):
+            break
+        picture(h, f"{lang}-{page}")
+        pages = page
+        kids = windows(h)
+        boxes = [k for k in kids if kind(k) == "TNewRadioButton"]
+        if boxes and lang == "en":
+            nexts = [k for k in kids if kind(k) == "TNewButton"]
+            print("terms: buttons", [(text(k), bool(u.IsWindowEnabled(k))) for k in nexts])
+        if boxes:
+            click(boxes[0])
+            time.sleep(.3)
+        # The first button that isn't "Back" or "Cancel": Inno names no control, so the order from left to right decides.
+        buttons = sorted((k for k in kids if kind(k) == "TNewButton"), key=lambda k: (lambda r: (u.GetWindowRect(k, ctypes.byref(r)), r.left)[1])(wintypes.RECT()))
+        names = [text(k) for k in buttons]
+        print(lang, page, names, flush=True)
+        go = [k for k in buttons if any(w in text(k).replace("&", "") for w in ("Next", "Install", "Finish", "Weiter", "Fertig", "Siguiente", "Instalar", "Finalizar", "Suivant", "Installer", "Terminer"))]
+        seen = [text(k) for k in kids if kind(k) == "TNewStaticText"]
+        if go:
+            click(go[-1])
+        wait(lambda: not u.IsWindow(h) or [text(k) for k in windows(h) if kind(k) == "TNewStaticText"] != seen, 10)
+    check(f"{lang}: {pages} pages", pages >= 6)
+    check(f"{lang}: Neverhush starts at the end", bool(wait(running, 15)))
+    time.sleep(3)
+    ImageGrab.grab().save(out / f"{lang}-started.png")
+
+check("program, start menu, removal entry", (app / "Neverhush.exe").is_file() and links[0].is_file() and entry() == "Neverhush")
+check("no desktop icon unless asked", not links[1].exists())
+check("texts are next to the program", all((app / f).is_file() for f in ("README.txt", "PRIVACY.txt", "LICENSES.txt")))
+
+print("== update while it runs")
+data.mkdir(exist_ok=True)
+(data / "keep.txt").write_text("keep")
+before = (app / "Neverhush.exe").stat().st_mtime_ns
+assert running()
+(app / "README.txt").write_text("old")
+code = subprocess.run([setup, "/VERYSILENT", "/TASKS=desktop"], timeout=120).returncode
+check("silent update", code == 0 and (app / "README.txt").read_text("utf-8") != "old")
+check("the old copy was ended", not running())
+check("desktop icon on request", links[1].is_file())
+subprocess.Popen([app / "Neverhush.exe"])
+check("starts after the update", bool(wait(running, 10)))
+time.sleep(3)
+
+print("== remove while it runs")
+subprocess.run([app / "unins000.exe", "/VERYSILENT"], timeout=120)
+check("everything is gone", bool(wait(lambda: not (app / "Neverhush.exe").exists() and not any(l.exists() for l in links) and entry() is None, 30)))
+check("not running any more", not running())
+check("silent removal keeps the settings", (data / "keep.txt").is_file())
+
+print("== remove by hand and forget the settings")
+subprocess.run([setup, "/VERYSILENT", "/LANG=de"], timeout=120)
+subprocess.Popen([app / "unins000.exe"])
+for step in ("sure", "forget", "done"):
+    # Boxes from Windows are "#32770", the ones Inno draws itself are forms.
+    box = wait(lambda: next((h for h in windows() if kind(h) in ("#32770", "TTaskDialogForm", "TMessageForm") and text(h)), None), 30)
+    if not box:
+        break
+    time.sleep(.5)
+    ImageGrab.grab().save(out / f"remove-{step}.png")
+    yes = [k for k in windows(box) if text(k).replace("&", "") in ("Ja", "Yes", "OK")]
+    print(step, repr(text(box)), [text(k) for k in windows(box)], flush=True)
+    click(yes[0]) if yes else None
+    wait(lambda: not u.IsWindow(box), 20)
+check("settings are gone on request", bool(wait(lambda: not data.exists(), 15)))
+sys.exit(f"failed: {bad}" if bad else 0)

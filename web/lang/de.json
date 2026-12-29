@@ -6,7 +6,7 @@
   "intro": "Neverhush spielt über dein Spotify-Premium-Konto, ist schlank gebaut und sorgt mit Permaplay dafür, dass an deinem Rechner immer Musik läuft. Kostenlos, zurzeit als Testversion.",
   "windows": "Windows 10 oder 11",
   "mac": "Apple-Chip, ab macOS 13",
-  "linux": "Ab Ubuntu 24.04, Debian 13 oder Fedora 40",
+  "linux": "Ab Ubuntu 24.04 oder Debian 13",
   "app_alt": "Neverhush mit offener Playlist, Ordnern in der Seitenleiste und der Leiste zum Abspielen",
   "permaplay": "Playlist zu Ende, Verbindung weg, versehentlich gestoppt: Nach drei Sekunden geht die Musik von allein weiter und blendet sanft ein. Drückst du selbst auf Pause, bleibt es so lange ruhig, wie du willst.",
   "sleep": "Einschlaf-Timer",
@@ -32,7 +32,7 @@
   "step4_text": "Freiwillig, mit einer eigenen kostenlosen App-ID.",
   "know": "Gut zu wissen",
   "warning": "Windows oder Mac warnt beim ersten Start",
-  "warning_text": "Die Testversion hat kein gekauftes Zertifikat, deshalb kennen Windows und macOS sie nicht. Unter Windows: „Weitere Informationen“, dann „Trotzdem ausführen“. Auf dem Mac: Systemeinstellungen, „Datenschutz &amp; Sicherheit“, bei Neverhush „Dennoch öffnen“. Mach das nur, wenn du die Datei von dieser Seite hast.",
+  "warning_text": "Die Testversion hat kein gekauftes Zertifikat, deshalb kennen Windows und macOS sie nicht. Unter Windows: Fragt der Browser nach, behalte die Datei. Öffne sie, wähle „Weitere Informationen“, dann „Trotzdem ausführen“. Danach führt dich der Installer. Auf dem Mac: Öffne die Datei und zieh Neverhush in „Programme“. Nach dem ersten Start: Systemeinstellungen, „Datenschutz &amp; Sicherheit“, bei Neverhush „Dennoch öffnen“. Mach das nur, wenn du die Datei von dieser Seite hast.",
   "intel": "Warum nicht für Macs mit Intel-Chip?",
   "intel_text": "Spotify bietet den Player Soloist dafür nicht an.",
   "offline": "Läuft Neverhush auch ohne Internet?",
@@ -51,5 +51,8 @@
   "bench_on": "Gemessen auf",
   "bench_how": "So wurde gemessen",
   "bench_how_text": "Durchschnitt über eine Minute am {{date}}, Version {{version}}, Fenster mit 1440 × 900. Arbeitsspeicher wie im Task-Manager, Prozessor als Anteil an allen Kernen zusammen. Auf anderen Rechnern weichen die Werte ab.",
-  "source": "Quellcode auf GitHub"
+  "source": "Quellcode auf GitHub",
+  "first": "Windows und Mac warnen beim ersten Mal, weil die Testversion kein gekauftes Zertifikat hat. <a href=\"#warning\">Das machst du dann</a>",
+  "other": "Anderes Linux, zum Beispiel Fedora oder Arch?",
+  "other_text": "Nimm <a href=\"https://github.com/Brain2k-0005/neverhush-download/releases/latest/download/Neverhush-Linux.tar.gz\">Neverhush-Linux.tar.gz</a>. Entpacken, <code>install.sh</code> starten, und Neverhush steht in deinem App-Menü. Dein System muss aktuell sein, etwa ab Fedora 40."
 }

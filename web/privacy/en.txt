@@ -24,7 +24,7 @@ Neverhush doesn't use cookies. "Log out" in the settings deletes the login for
 your library. Everything else is gone when you delete the folder.
 
 
-THIS WEBSITE
+NEVERHUSH.COM
 
 The website and the downloads are hosted by GitHub. When you open them, GitHub
 receives your IP address, as any website does. Neverhush itself doesn't count
@@ -44,4 +44,4 @@ TERMS
 - Use your own credentials and don't pass them on.
 
 Spotify is a trademark of Spotify AB. The third-party components included and
-their licenses are listed in LICENSES.txt in the download.
+their licenses are listed in LICENSES.txt next to the program.

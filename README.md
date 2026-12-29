@@ -84,7 +84,7 @@ cargo build --release
 
 Needs Rust, and on Windows the C++ Build Tools. The program ends up in `target/release`. On Linux, `.github/workflows/downloads.yml` lists the packages you need.
 
-GitHub builds the downloads for all three systems: Actions, "Downloads", "Run workflow". The guide and the packaging scripts are in `packaging/`, the website is in `web/`. To release a version, put the packages from Actions into `downloads/` and run `packaging/publish.sh <version>`. Without a version the script only updates the website.
+GitHub builds the downloads for all three systems: Actions, "Downloads", "Run workflow". "Installers" then turns the result of such a run into the Windows installer, the Mac disk image and the Linux packages, and tries them out. The guide and the packaging scripts are in `packaging/`, the website is in `web/`. To release a version, put the packages from Actions into `downloads/` and run `packaging/publish.sh <version>`. Without a version the script only updates the website.
 
 ## Differences on Mac and Linux
 

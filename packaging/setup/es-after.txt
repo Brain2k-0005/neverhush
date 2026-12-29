@@ -1,0 +1,12 @@
+Neverhush está instalado. Ahora un asistente te guía paso a paso por la configuración:
+
+1. Descarga el reproductor. La música la reproduce Soloist, el reproductor de Spotify. Viene directamente de Spotify.
+2. Consigue tu propia clave gratuita en el portal de Spotify y pégala.
+3. En Spotify, en el móvil o el PC, elige «Neverhush» como dispositivo.
+4. Opcional: crea un ID de app gratuito para ver tus playlists, tus canciones favoritas y la búsqueda.
+
+Si Windows pregunta por el firewall para Soloist, permite las redes privadas. Si no, Spotify no encuentra el reproductor.
+
+La clave y el ID de app son solo tuyos. No se los envíes a nadie ni los muestres en capturas de pantalla.
+
+¿Algo no funciona? En los ajustes de Neverhush, en «Acerca de Neverhush», copia el informe y envíaselo a quien te dio el enlace. No contiene canciones, cuenta ni claves.

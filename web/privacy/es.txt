@@ -24,7 +24,7 @@ Neverhush no usa cookies. "Cerrar sesión" en los ajustes borra la sesión de tu
 biblioteca. Todo lo demás desaparece al borrar la carpeta.
 
 
-ESTA PÁGINA
+NEVERHUSH.COM
 
 La página y las descargas están alojadas en GitHub. Al abrirlas, GitHub recibe
 tu dirección IP, como cualquier página web. Neverhush no cuenta visitas ni
@@ -44,4 +44,4 @@ CONDICIONES
 - Usa tus propias credenciales y no las compartas.
 
 Spotify es una marca de Spotify AB. Los componentes de terceros incluidos y
-sus licencias figuran en LICENSES.txt, dentro de la descarga.
+sus licencias figuran en LICENSES.txt, incluido con el programa.

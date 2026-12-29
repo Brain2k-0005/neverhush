@@ -69,6 +69,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 24px 48px; align-items: cent
 footer p { max-width: 44em; }
 .slint { line-height: 0; }
 /* The text waits during the intro, the buttons already work. */
+.top .first { margin-top: 18px; font-size: .95rem; }
+.first a { color: inherit; }
 .top h1, .top p, .downloads { transition: opacity .5s; }
 .intro h1, .intro p, .intro .downloads { opacity: 0; }
 .intro .pulse i { animation: none; height: 6px; }
@@ -85,10 +87,11 @@ footer p { max-width: 44em; }
     <h1>{{h1}}</h1>
     <p>{{intro}}</p>
     <nav class="downloads" aria-label="Downloads">
-      <a class="button mine" data-os="win" href="{{load}}/Neverhush-Windows.zip"><b>Windows</b><span>{{windows}}</span></a>
-      <a class="button" data-os="mac" href="{{load}}/Neverhush-Mac.zip"><b>Mac</b><span>{{mac}}</span></a>
-      <a class="button" data-os="linux" href="{{load}}/Neverhush-Linux.tar.gz"><b>Linux</b><span>{{linux}}</span></a>
+      <a class="button mine" data-os="win" href="{{load}}/Neverhush-Setup.exe"><b>Windows</b><span>{{windows}}</span></a>
+      <a class="button" data-os="mac" href="{{load}}/Neverhush-Mac.dmg"><b>Mac</b><span>{{mac}}</span></a>
+      <a class="button" data-os="linux" href="{{load}}/Neverhush-Linux.deb"><b>Linux</b><span>{{linux}}</span></a>
     </nav>
+    <p class="first">{{first}}</p>
   </div>
   <div class="pulse" aria-hidden="true"></div>
 </header>
@@ -151,8 +154,9 @@ footer p { max-width: 44em; }
   <section>
     <div class="wrap">
       <h2>{{know}}</h2>
-      <details><summary>{{warning}}</summary><p>{{warning_text}}</p></details>
+      <details id="warning"><summary>{{warning}}</summary><p>{{warning_text}}</p></details>
       <details><summary>{{intel}}</summary><p>{{intel_text}}</p></details>
+      <details><summary>{{other}}</summary><p>{{other_text}}</p></details>
       <details><summary>{{offline}}</summary><p>{{offline_text}}</p></details>
       <details><summary>{{data}}</summary><p>{{data_text}}</p></details>
       <details><summary>{{help}}</summary><p>{{help_text}}</p></details>
@@ -174,6 +178,9 @@ for (let i = 0; i < 90; i++) {
 }
 const p = navigator.userAgent, os = /Mac/.test(p) ? "mac" : /Linux|X11/.test(p) && !/Android/.test(p) ? "linux" : "win";
 for (const b of document.querySelectorAll(".button")) b.classList.toggle("mine", b.dataset.os === os);
+const unfold = () => { const d = document.getElementById(location.hash.slice(1)); if (d instanceof HTMLDetailsElement) d.open = true; };
+addEventListener("hashchange", unfold);
+unfold();
 
 // The intro: n and h meet, the headphones drop on and stretch while the name spells itself out. Same as in the app.
 const $ = id => document.getElementById(id), top_ = document.querySelector(".top"), word = document.querySelector(".wordmark");

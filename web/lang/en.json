@@ -6,7 +6,7 @@
   "intro": "Neverhush plays through your Spotify Premium account, stays light on your computer and uses Permaplay to keep the music going. Free, currently a test version.",
   "windows": "Windows 10 or 11",
   "mac": "Apple chip, macOS 13 or later",
-  "linux": "Ubuntu 24.04, Debian 13, Fedora 40 or later",
+  "linux": "Ubuntu 24.04, Debian 13 or later",
   "app_alt": "Neverhush with an open playlist, folders in the sidebar and the playback bar",
   "permaplay": "Playlist over, connection lost, stopped by accident: after three seconds the music carries on by itself and fades in gently. If you press pause yourself, it stays quiet for as long as you like.",
   "sleep": "Sleep timer",
@@ -32,7 +32,7 @@
   "step4_text": "Optional, with your own free app ID.",
   "know": "Good to know",
   "warning": "Windows or Mac shows a warning on first launch",
-  "warning_text": "The test version has no paid certificate, so Windows and macOS don't recognize it. On Windows: “More info”, then “Run anyway”. On a Mac: System Settings, “Privacy &amp; Security”, then “Open Anyway” next to Neverhush. Only do this if you got the file from this page.",
+  "warning_text": "The test version has no paid certificate, so Windows and macOS don't recognize it. On Windows: if the browser asks, keep the file. Open it, choose “More info”, then “Run anyway”. After that, the installer guides you. On a Mac: open the file and drag Neverhush to Applications. After the first launch, go to System Settings, “Privacy &amp; Security”, and choose “Open Anyway” next to Neverhush. Only do this if you got the file from this page.",
   "intel": "Why not for Macs with an Intel chip?",
   "intel_text": "Spotify doesn't offer its Soloist player for them.",
   "offline": "Does Neverhush work without internet?",
@@ -51,5 +51,8 @@
   "bench_on": "Measured on",
   "bench_how": "How it was measured",
   "bench_how_text": "Average over one minute on {{date}}, version {{version}}, window at 1440 × 900. Memory is what Task Manager shows, processor is the share of all cores together. On other computers the values differ.",
-  "source": "Source code on GitHub"
+  "source": "Source code on GitHub",
+  "first": "Windows and Mac show a warning the first time, because the test version has no paid certificate. <a href=\"#warning\">What to do then</a>",
+  "other": "Another Linux, such as Fedora or Arch?",
+  "other_text": "Take <a href=\"https://github.com/Brain2k-0005/neverhush-download/releases/latest/download/Neverhush-Linux.tar.gz\">Neverhush-Linux.tar.gz</a>. Unpack it and start <code>install.sh</code>, and Neverhush is in your app menu. You need a recent system, such as Fedora 40 or later."
 }

@@ -21,18 +21,18 @@ WHAT YOU NEED
 
 STARTING ON WINDOWS
 
-1. Unpack the zip file: right-click, "Extract All".
-2. Double-click Neverhush.exe.
-3. Windows may say "Windows protected your PC". That is because the test
+1. Double-click Neverhush-Setup.exe. If your browser asks, keep the file.
+2. Windows may say "Windows protected your PC". That is because the test
    version has no paid certificate. If you got the file from the official
    page, click "More info" and then "Run anyway".
+3. The installer guides you through the rest. It needs no administrator rights.
 4. If the firewall asks about Soloist, allow private networks. Otherwise
    Spotify can't find the player.
 
 
 STARTING ON A MAC
 
-1. Open the zip file and drag Neverhush into the "Applications" folder.
+1. Open Neverhush-Mac.dmg and drag Neverhush into the "Applications" folder.
 2. Double-click Neverhush. The Mac blocks the first launch, because the test
    version is not registered with Apple.
 3. If you got the file from the official page: System Settings, "Privacy &
@@ -43,9 +43,10 @@ STARTING ON A MAC
 
 STARTING ON LINUX
 
-1. tar -xzf Neverhush-Linux.tar.gz
-2. Run ./Neverhush/neverhush, or add it to your app menu with
-   ./Neverhush/install.sh
+Ubuntu and Debian: double-click Neverhush-Linux.deb and choose "Install", or
+  sudo apt install ./Neverhush-Linux.deb
+Other systems: unpack Neverhush-Linux.tar.gz and run ./Neverhush/install.sh to
+add it to your app menu, or start ./Neverhush/neverhush directly.
 PipeWire works best, PulseAudio is fine too. Spotify's player needs a recent
 system such as Ubuntu 24.04, Debian 13 or Fedora 40.
 
@@ -79,7 +80,9 @@ or keys. If Neverhush doesn't start at all, a photo is enough.
 
 REMOVING IT
 
-Quit Neverhush (right-click the icon next to the clock), delete the program
-and the folder ".neverhush" in your home folder. That folder holds everything
-Neverhush has saved. You delete the key and the app ID in the Spotify portal,
+Windows: Settings, "Apps", Neverhush, "Uninstall". It also asks whether to
+delete your settings. Mac: quit Neverhush and move it to the Trash. Linux:
+sudo apt remove neverhush, or delete the unpacked folder.
+Everything Neverhush has saved is in the folder ".neverhush" in your home
+folder. You delete the key and the app ID in the Spotify portal,
 and the access at spotify.com/account/apps.

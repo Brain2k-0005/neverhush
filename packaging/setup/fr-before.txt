@@ -1,0 +1,6 @@
+- Spotify Premium. Sans lui, rien ne marche.
+- Internet. La musique arrive en direct, rien n'est lu hors ligne.
+- Spotify sur ton téléphone ou ton PC, sur le même Wi-Fi. Seulement pour la configuration.
+- Environ cinq minutes.
+
+Neverhush s'installe uniquement pour ton compte Windows et ne demande pas de droits d'administrateur. Tu peux le supprimer à tout moment dans les paramètres Windows, sous « Applications ».

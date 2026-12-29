@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=Brain2k-0005/neverhush-download; load="https://github.com/$repo/releases/latest/download"
 site=https://neverhush.com
-packs=(Neverhush-Windows.zip Neverhush-Mac.zip Neverhush-Linux.tar.gz)
+packs=(Neverhush-Setup.exe Neverhush-Mac.dmg Neverhush-Linux.deb Neverhush-Linux.tar.gz)
 dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
 login() { git -C "$dir" -c credential.helper= -c credential.helper='!f(){ echo username=Brain2k-0005; echo "password=$GH_TOKEN"; };f' "$@"; }
 login clone -q "https://github.com/$repo.git" . 2>/dev/null

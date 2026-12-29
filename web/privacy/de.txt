@@ -25,7 +25,7 @@ Cookies benutzt Neverhush nicht. "Abmelden" in den Einstellungen löscht die
 Anmeldung für deine Bibliothek. Alles andere verschwindet mit dem Ordner.
 
 
-DIESE SEITE
+NEVERHUSH.COM
 
 Die Seite und die Downloads liegen bei GitHub. Beim Öffnen bekommt GitHub
 deine IP-Adresse, wie jede Webseite. Neverhush selbst zählt keine Besucher und
@@ -45,4 +45,4 @@ BEDINGUNGEN
 - Du benutzt deine eigenen Zugänge und gibst sie nicht weiter.
 
 Spotify ist eine Marke von Spotify AB. Die eingebauten Bausteine anderer Leute
-und ihre Lizenzen stehen in LICENSES.txt im Download.
+und ihre Lizenzen stehen in LICENSES.txt beim Programm.
