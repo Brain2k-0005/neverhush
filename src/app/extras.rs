@@ -45,18 +45,23 @@ impl App {
 
     /// Spotify doesn't report changes on its own, so Neverhush checks while you're looking.
     pub fn sync(&mut self) {
-        let busy = self.syncing || !self.moves.is_empty() || !self.changing.is_empty();
+        let busy = self.syncing || !self.moves.is_empty() || !self.changing.is_empty() || self.api.break_left().is_some();
         let watching = self.visible() && !self.ui.window().is_minimized();
         if busy || !watching || self.view().get_offline() || !self.api.has_login() {
             return;
         }
         self.syncing = true;
         let (api, song) = (self.api.clone(), self.state.track.uri.clone());
-        let likes_open = self.open.uri == LIKES;
+        // The playlists take several requests, so only every other time.
+        let lists_due = self.listed.elapsed() > Duration::from_secs(50);
+        let likes_open = lists_due && self.open.uri == LIKES;
+        if lists_due {
+            self.listed = Instant::now();
+        }
         thread::spawn(move || {
             // Errors don't matter here, the next attempt comes soon.
             let news = News {
-                lists: api.playlists().ok(),
+                lists: if lists_due { api.playlists().ok() } else { None },
                 liked: if is_playable(&song) { api.is_liked(&song).ok().map(|on| (song, on)) } else { None },
                 likes: if likes_open { api.tracks(LIKES, 0).ok() } else { None },
             };

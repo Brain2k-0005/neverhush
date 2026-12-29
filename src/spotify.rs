@@ -25,21 +25,27 @@ const SCOPES: &str = "playlist-read-private playlist-read-collaborative user-lib
 pub const REDIRECT: &str = "http://127.0.0.1:8000/callback";
 pub const PAGE: usize = 50;
 
+/// Pause between requests nobody is waiting for.
+pub const CALM: Duration = Duration::from_secs(2);
+
 #[derive(Debug, Clone)]
 pub enum Error {
     /// Sign-in is missing or has expired.
     LoggedOut,
     Status(u16),
+    /// Too many requests, Spotify wants to be left alone for this many seconds.
+    Slow(u64),
     Other(String),
 }
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Error::LoggedOut => f.write_str("Your Spotify login has expired."),
-            Error::Status(403) => f.write_str("Spotify doesn't allow this for this login."),
-            Error::Status(404) => f.write_str("This is not on Spotify (anymore)."),
-            Error::Status(429) => f.write_str("Spotify is slowing us down, try again in a moment."),
+            Error::LoggedOut => f.write_str(tr("Your Spotify login has expired.")),
+            Error::Status(403) => f.write_str(tr("Spotify doesn't allow this for this login.")),
+            Error::Status(404) => f.write_str(tr("This is not on Spotify (anymore).")),
+            Error::Slow(..90) => f.write_str(tr("Spotify is asking for a short break.")),
+            Error::Slow(s) => f.write_str(&fill("Spotify is asking for a break of about {} min.", &[&s.div_ceil(60)])),
             Error::Status(c) => f.write_str(&fill("Spotify replied with error {}.", &[c])),
             Error::Other(e) => f.write_str(&fill("No connection to Spotify: {}", &[e])),
         }
@@ -58,6 +64,8 @@ struct Token {
 }
 
 pub struct Api {
+    /// Address of the Web API, the tests use their own server.
+    base: String,
     client_id: String,
     file: PathBuf,
     agent: ureq::Agent,
@@ -65,6 +73,8 @@ pub struct Api {
     /// May this sign-in change playlists? Sign-ins from older versions may not.
     can_edit: AtomicBool,
     me: Mutex<String>,
+    /// Until then Spotify wants no requests. Asking anyway only makes the break longer.
+    quiet_until: Mutex<Option<Instant>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -98,7 +108,7 @@ impl Api {
             .http_status_as_error(false)
             .build()
             .into();
-        Self { client_id: client_id.into(), file, agent, token: Mutex::new(None), can_edit: AtomicBool::new(false), me: Mutex::default() }
+        Self { base: API.into(), client_id: client_id.into(), file, agent, token: Mutex::new(None), can_edit: AtomicBool::new(false), me: Mutex::default(), quiet_until: Mutex::default() }
     }
 
     pub fn has_login(&self) -> bool {
@@ -145,6 +155,10 @@ impl Api {
         match r.status().as_u16() {
             200 => {}
             400 | 401 => return Err(Error::LoggedOut),
+            429 => {
+                self.take_break(30);
+                return Err(Error::Slow(30));
+            }
             code => return Err(Error::Status(code)),
         }
         let v: Value = r.body_mut().read_json().map_err(other)?;
@@ -171,10 +185,28 @@ impl Api {
         self.exchange(&[("grant_type", "refresh_token"), ("refresh_token", &refresh), ("client_id", &self.client_id)])
     }
 
+    /// How long Spotify still wants to be left alone, in seconds.
+    pub fn break_left(&self) -> Option<u64> {
+        let left = (*self.quiet_until.lock().unwrap())?.checked_duration_since(Instant::now())?;
+        Some(left.as_secs() + 1)
+    }
+
+    fn take_break(&self, seconds: u64) {
+        let until = Instant::now() + Duration::from_secs(seconds.min(24 * 3600));
+        let mut quiet = self.quiet_until.lock().unwrap();
+        *quiet = Some(quiet.map_or(until, |q| q.max(until)));
+    }
+
     fn call(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value> {
         for attempt in 0..3 {
+            match self.break_left() {
+                // Short breaks go unnoticed.
+                Some(left @ ..=3) if attempt < 2 => thread::sleep(Duration::from_secs(left)),
+                Some(left) => return Err(Error::Slow(left)),
+                None => {}
+            }
             let auth = format!("Bearer {}", self.access()?);
-            let url = format!("{API}{path}");
+            let url = format!("{}{path}", self.base);
             let sent = match method {
                 "GET" => self.agent.get(&url).header("Authorization", &auth).call(),
                 "DELETE" if body.is_none() => self.agent.delete(&url).header("Authorization", &auth).call(),
@@ -196,18 +228,15 @@ impl Api {
                 204 => return Ok(Value::Null),
                 200..=299 => return Ok(r.body_mut().read_json().unwrap_or(Value::Null)),
                 401 if attempt == 0 => *self.token.lock().unwrap() = None,
-                429 if attempt < 2 => {
-                    let wait = r.headers().get("retry-after").and_then(|h| h.to_str().ok()?.parse().ok()).unwrap_or(1);
-                    if wait > 10 {
-                        return Err(Error::Status(429));
-                    }
-                    thread::sleep(Duration::from_secs(wait));
+                429 => {
+                    let asked = r.headers().get("retry-after").and_then(|h| h.to_str().ok()?.parse().ok());
+                    self.take_break(asked.unwrap_or(5));
                 }
                 401 => return Err(Error::LoggedOut),
                 code => return Err(Error::Status(code)),
             }
         }
-        Err(Error::Status(429))
+        Err(Error::Slow(self.break_left().unwrap_or(1)))
     }
 
     fn get(&self, path: &str) -> Result<Value> {
@@ -287,7 +316,8 @@ impl Api {
         Ok((all, total))
     }
 
-    /// Addresses of all songs in a playlist, page by page, so Spotify doesn't throttle.
+    /// Addresses of all songs in a playlist. Takes its time, so that Spotify doesn't throttle: nobody waits for this,
+    /// and right after installing there may be hundreds of pages.
     pub fn members(&self, playlist: &str) -> Result<Vec<String>> {
         let (mut all, mut offset) = (Vec::new(), 0);
         loop {
@@ -298,7 +328,7 @@ impl Api {
             if done {
                 return Ok(all);
             }
-            thread::sleep(Duration::from_millis(100));
+            thread::sleep(CALM);
         }
     }
 
@@ -744,6 +774,7 @@ fn playlist(p: &Value, me: &str) -> Collection {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
     #[test]
     fn everything_knows_who_made_it() {
@@ -811,6 +842,55 @@ mod tests {
         assert!(callback("GET /callback?code=abc&state=wrong HTTP/1.1", "s1").is_none());
         assert!(callback("GET /favicon.ico HTTP/1.1", "s1").is_none());
         assert!(matches!(callback("GET /callback?error=access_denied&state=s1 HTTP/1.1", "s1"), Some(Err(_))));
+    }
+
+    #[test]
+    fn a_break_is_kept_without_asking_again() {
+        // No login either: if the break didn't come first, the answer would be `LoggedOut`.
+        let api = Api::new("", "does-not-exist".into());
+        assert!(api.break_left().is_none());
+        assert!(matches!(api.get("/me"), Err(Error::LoggedOut)));
+        api.take_break(600);
+        api.take_break(5);
+        assert!(matches!(api.get("/me"), Err(Error::Slow(595..=600))), "a shorter break must not end a longer one");
+    }
+
+    /// Answers each request with the next text and returns how many came in.
+    fn server(answers: Vec<&'static str>) -> (Api, Arc<AtomicU32>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut api = Api::new("x", "does-not-exist".into());
+        api.base = format!("http://{}", listener.local_addr().unwrap());
+        *api.token.lock().unwrap() = Some(Token { access: "x".into(), expires: Instant::now() + Duration::from_secs(60) });
+        let count = Arc::new(AtomicU32::new(0));
+        let seen = count.clone();
+        thread::spawn(move || {
+            for answer in answers {
+                let (mut stream, _) = listener.accept().unwrap();
+                seen.fetch_add(1, Ordering::SeqCst);
+                let _ = std::io::Read::read(&mut stream, &mut [0; 4096]);
+                let _ = stream.write_all(format!("HTTP/1.1 {answer}").as_bytes());
+            }
+        });
+        (api, count)
+    }
+
+    #[test]
+    fn after_too_many_requests_it_stays_quiet() {
+        let slow = "429 Too Many Requests\r\nRetry-After: 600\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        let (api, count) = server(vec![slow; 5]);
+        for _ in 0..5 {
+            assert!(matches!(api.get("/me"), Err(Error::Slow(590..=601))));
+        }
+        assert_eq!(count.load(Ordering::SeqCst), 1, "only the first request may reach Spotify");
+    }
+
+    #[test]
+    fn a_short_break_goes_unnoticed() {
+        let slow = "429 Too Many Requests\r\nRetry-After: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        let fine = "200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\n{\"id\":\"a\"}";
+        let (api, count) = server(vec![slow, fine]);
+        assert_eq!(api.get("/me").unwrap()["id"], "a");
+        assert_eq!(count.load(Ordering::SeqCst), 2);
     }
 
     #[test]

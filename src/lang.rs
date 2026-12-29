@@ -1,11 +1,11 @@
-//! Languages: German is in the code, the translations are in `lang/<Sprache>/LC_MESSAGES/neverhush.po`.
+//! Languages: English is in the code, the translations are in `lang/<language>/LC_MESSAGES/neverhush.po`.
 //! Slint and the Rust part use the same files.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// Code and file, German first.
+/// Code and file, English first.
 const LANGS: [(&str, &str); 4] = [
     ("en", ""),
     ("de", include_str!("../lang/de/LC_MESSAGES/neverhush.po")),
@@ -40,7 +40,7 @@ pub fn of_system() -> &'static str {
 
 pub fn set(code: &str) {
     CURRENT.store(LANGS.iter().position(|l| l.0 == code).unwrap_or(0), Ordering::Relaxed);
-    // An empty name makes Slint pick the language from the code, i.e. German.
+    // An empty name makes Slint pick the language from the code, i.e. English.
     let code = current();
     let _ = slint::select_bundled_translation(if code == "en" { "" } else { code });
 }
@@ -98,8 +98,12 @@ mod tests {
     fn used(source: &str, calls: &[&str]) -> BTreeSet<String> {
         let mut found = BTreeSet::new();
         for call in calls {
-            for rest in source.split(call).skip(1) {
-                let Some(rest) = rest.trim_start().strip_prefix('"') else { continue };
+            for (at, _) in source.match_indices(call) {
+                // `write_str(` ends like `tr(`, but translates nothing.
+                if source[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                    continue;
+                }
+                let Some(rest) = source[at + call.len()..].trim_start().strip_prefix('"') else { continue };
                 found.extend(rest.split('"').next().map(String::from));
             }
         }

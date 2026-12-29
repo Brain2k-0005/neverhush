@@ -603,8 +603,11 @@ msgstr "Spotify ne l'autorise pas avec cette connexion."
 msgid "This is not on Spotify (anymore)."
 msgstr "Ceci n'est pas (ou plus) sur Spotify."
 
-msgid "Spotify is slowing us down, try again in a moment."
-msgstr "Spotify limite les requêtes, réessaie dans un instant."
+msgid "Spotify is asking for a short break."
+msgstr "Spotify demande une petite pause."
+
+msgid "Spotify is asking for a break of about {} min."
+msgstr "Spotify demande une pause d'environ {} min."
 
 msgid "Spotify replied with error {}."
 msgstr "Spotify répond avec l'erreur {}."

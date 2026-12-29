@@ -203,6 +203,23 @@ fn hold(minutes: u16) -> Option<Duration> {
     (minutes > 0).then(|| Duration::from_secs(u64::from(minutes) * 60))
 }
 
+/// If the Web API wants a break, the player on this PC starts the music itself. It only takes a single address, so
+/// what comes after the song is up to Spotify.
+fn or_directly(started: Result<(), Error>, player: Option<Remote>, uri: &str) -> Result<(), Error> {
+    match (started, player) {
+        (Err(Error::Slow(_)), Some(player)) => {
+            player.send("play", json!({ "uri": uri }));
+            Ok(())
+        }
+        (other, _) => other,
+    }
+}
+
+/// When to try again after an error: when Spotify says so, otherwise with growing distance.
+fn again_in(e: &Error, attempt: u32) -> Duration {
+    Duration::from_secs(if let Error::Slow(s) = e { *s } else { 2 << attempt.min(4) })
+}
+
 impl App {
     pub fn start(ui: AppWindow, tray: Tray, dir: PathBuf, settings: Settings, remote: Remote, listener: Listener) {
         let session = dir.join("spotify.session");
@@ -448,7 +465,7 @@ impl App {
         self.update_timers();
         self.sync();
         if !self.timers.sync.running() {
-            self.timers.sync.start(TimerMode::Repeated, Duration::from_secs(15), || post(App::sync));
+            self.timers.sync.start(TimerMode::Repeated, Duration::from_secs(30), || post(App::sync));
         }
     }
 
@@ -1032,6 +1049,11 @@ impl App {
         }
     }
 
+    /// The player on this PC, unless the music is playing on another device.
+    fn at_home(&self) -> Option<Remote> {
+        self.away.is_none().then(|| self.remote.clone())
+    }
+
     /// Where playlists and songs are started.
     fn target(&self) -> String {
         self.away.as_ref().map_or(DEVICE.into(), |a| a.0.clone())
@@ -1208,9 +1230,12 @@ impl App {
     fn play(&mut self, uri: &str) {
         if self.open.uri == uri && self.open.arranged() {
             if let Some(first) = self.open.order().first().map(|&i| self.open.tracks[i].uri.clone()) {
-                self.play_song(&first);
+                return self.play_song(&first);
             }
-            return;
+            // The filter hides everything, that is different from a list that hasn't arrived yet.
+            if !self.open.tracks.is_empty() {
+                return;
+            }
         }
         let uri = match (uri, &self.settings.likes_context) {
             (LIKES, Some(known)) => known.clone(),
@@ -1233,8 +1258,8 @@ impl App {
                 );
             }
             Some(("artist", _)) => {
-                let target = self.target();
-                self.background(move |api| api.play_in(&target, &uri, None), |_, _| {});
+                let (target, remote) = (self.target(), self.at_home());
+                self.background(move |api| or_directly(api.play_in(&target, &uri, None), remote, &uri), |_, _| {});
             }
             _ => self.start_uri(uri),
         }
@@ -1291,8 +1316,8 @@ impl App {
         let uris: Vec<String> = tracks.into_iter().take(100).map(|t| t.uri).collect();
         if !uris.is_empty() {
             self.source = (from, uris.clone());
-            let target = self.target();
-            self.background(move |api| api.play_list(&target, &uris), |_, _| {});
+            let (target, remote) = (self.target(), self.at_home());
+            self.background(move |api| or_directly(api.play_list(&target, &uris), remote, &uris[0]), |_, _| {});
         }
     }
 
@@ -1996,7 +2021,7 @@ impl App {
             Err(e) => {
                 self.view().set_empty_hint(fill("{} Neverhush will try again shortly.", &[&e]).into());
                 let uri = uri.to_string();
-                let wait = Duration::from_secs(2 << self.open.fails.min(4));
+                let wait = again_in(&e, self.open.fails);
                 self.open.fails += 1;
                 Timer::single_shot(wait, move || {
                     post(move |a| {
@@ -2235,7 +2260,7 @@ impl App {
                     Err(e) => {
                         let hint = fill("{} Neverhush will try again shortly.", &[&e]);
                         a.view().set_library_hint(hint.into());
-                        Timer::single_shot(Duration::from_secs(2 << attempt.min(4)), move || {
+                        Timer::single_shot(again_in(&e, attempt), move || {
                             post(move |a| a.load_playlists(attempt + 1));
                         });
                     }
@@ -2492,7 +2517,7 @@ impl App {
                         a.show_members();
                     }
                 });
-                thread::sleep(Duration::from_millis(100));
+                thread::sleep(crate::spotify::CALM);
             }
             post(move |a| {
                 a.learning = false;
@@ -2500,7 +2525,7 @@ impl App {
                     return;
                 }
                 a.members.save(&a.dir);
-                let pause = Duration::from_secs(if failed { 60 } else { 2 });
+                let pause = Duration::from_secs(if failed { api.break_left().unwrap_or(0).max(60) } else { 2 });
                 if !a.members.outdated(&a.library).is_empty() {
                     Timer::single_shot(pause, || post(App::learn_members));
                 }
