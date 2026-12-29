@@ -1,0 +1,140 @@
+// Recap: what was played most, counted only on this PC.
+
+import { ScrollView } from "std-widgets.slint";
+import { View, Do, Theme, Motion, Spectrum, Bar, Chip, SongRow, TextButton } from "base.slint";
+
+/// An artist as a bar, as long as their listening time.
+component ArtistBar inherits Rectangle {
+    in property <Bar> bar;
+    in property <float> place;
+    /// Extends once when opened.
+    private property <float> grown: 0;
+    private property <color> tone: Spectrum.at(1 - root.place);
+    private property <bool> open: root.bar.uri != "" && View.connected;
+    animate grown { duration: Motion.time(700ms); easing: Motion.glide; }
+    init => { root.grown = 1; }
+    height: 46px;
+    accessible-role: button;
+    accessible-label: root.bar.name + ", " + root.bar.text;
+    accessible-action-default => { touch.clicked(); }
+    Rectangle {
+        x: 0;
+        width: max(46px, (root.width - 130px) * root.bar.share * root.grown);
+        border-radius: 23px;
+        background: touch.has-hover ? root.tone.brighter(12%) : root.tone;
+        animate background { duration: Theme.quick; }
+    }
+    // If the bar is shorter than the name, the name sits next to it.
+    private property <length> full: max(46px, (root.width - 130px) * root.bar.share);
+    private property <bool> fits: name.preferred-width + 36px < root.full;
+    name := Text {
+        x: root.fits ? 18px : root.full + 14px;
+        width: min(self.preferred-width, root.width - self.x - 120px);
+        text: root.bar.name;
+        color: root.fits ? #0b0a10 : Theme.ink;
+        font-family: Theme.display;
+        font-size: 19px;
+        overflow: elide;
+    }
+    Text {
+        x: root.width - self.width;
+        text: root.bar.text;
+        color: Theme.soft;
+        font-size: 14px;
+    }
+    touch := TouchArea {
+        enabled: root.open;
+        mouse-cursor: pointer;
+        clicked => { Do.open-person(root.bar.uri, root.bar.name); }
+    }
+}
+
+export component RecapPage inherits ScrollView {
+    /// Deleting takes a second click.
+    private property <bool> sure;
+    horizontal-scrollbar-policy: always-off;
+    content-width: self.visible-width;
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        x: 0;
+        y: 0;
+        width: root.visible-width - 14px;
+        alignment: start;
+        spacing: 26px;
+        padding-bottom: 20px;
+        HorizontalLayout {
+            spacing: 20px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                Text {
+                    text: @tr("Recap");
+                    color: Theme.glow;
+                    font-family: Theme.display;
+                    font-size: 52px;
+                }
+                Text {
+                    text: View.recap-note;
+                    color: Theme.soft;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 7px;
+                    for days in [28, 182, 0] : Chip {
+                        text: days == 28 ? @tr("4 weeks") : days == 182 ? @tr("6 months") : @tr("All time");
+                        active: View.recap-days == days;
+                        clicked => { Do.show-recap(days); }
+                    }
+                }
+            }
+        }
+        if View.recap-artists.length > 0 : VerticalLayout {
+            spacing: 8px;
+            Text {
+                text: @tr("Your artists");
+                color: Theme.glow;
+                font-family: Theme.display;
+                font-size: 24px;
+            }
+            for bar[i] in View.recap-artists : ArtistBar {
+                bar: bar;
+                place: i / max(1, View.recap-artists.length - 1);
+            }
+        }
+        if View.recap-songs.length > 0 : VerticalLayout {
+            Text {
+                text: @tr("Your songs");
+                color: Theme.glow;
+                font-family: Theme.display;
+                font-size: 24px;
+            }
+            Rectangle { height: 8px; }
+            for song in View.recap-songs : SongRow {
+                song: song;
+                clicked => { Do.play-song(song.uri); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 20px;
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("Counted on this PC only, from half a minute per song. None of it leaves this PC.");
+                color: Theme.soft;
+                font-size: 13px;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+            if View.recap-songs.length > 0 : TextButton {
+                text: root.sure ? @tr("Really delete?") : @tr("Delete recap");
+                clicked => {
+                    if (root.sure) { Do.clear-recap(); }
+                    root.sure = !root.sure;
+                }
+            }
+        }
+    }
+}

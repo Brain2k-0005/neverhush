@@ -1,0 +1,1123 @@
+msgid ""
+msgstr ""
+"Language: de\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Home"
+msgstr "Start"
+
+msgid "Liked Songs"
+msgstr "Lieblingssongs"
+
+msgid "Recently played"
+msgstr "Zuletzt gehört"
+
+msgid "Queue"
+msgstr "Warteschlange"
+
+msgid "Library"
+msgstr "Bibliothek"
+
+msgid "Loading your playlists."
+msgstr "Deine Playlists werden geladen."
+
+msgid "Your playlists show up here once you connect Spotify."
+msgstr "Hier erscheinen deine Playlists, sobald du Spotify verbunden hast."
+
+msgid "Songs, artists or playlists"
+msgstr "Songs, Künstler oder Playlists"
+
+msgid "Clear search"
+msgstr "Suche leeren"
+
+msgid "Nothing playing yet"
+msgstr "Noch läuft nichts"
+
+msgid "Pick a song"
+msgstr "Such dir einen Song aus"
+
+msgid "Add to Liked Songs"
+msgstr "Zu Lieblingssongs"
+
+msgid "Shuffle"
+msgstr "Zufällig"
+
+msgid "Previous song"
+msgstr "Voriger Song"
+
+msgid "Next song"
+msgstr "Nächster Song"
+
+msgid "Repeat"
+msgstr "Wiederholen"
+
+msgid "Position in song"
+msgstr "Position im Song"
+
+msgid "Mute"
+msgstr "Stumm"
+
+msgid "Volume"
+msgstr "Lautstärke"
+
+msgid "Up next"
+msgstr "Als Nächstes"
+
+msgid "Back"
+msgstr "Zurück"
+
+msgid "Settings"
+msgstr "Einstellungen"
+
+msgid "Open setup"
+msgstr "Einrichtung öffnen"
+
+msgid "Close large view"
+msgstr "Große Ansicht schließen"
+
+msgid "Minimize"
+msgstr "Minimieren"
+
+msgid "Maximize"
+msgstr "Maximieren"
+
+msgid "Close"
+msgstr "Schließen"
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Play"
+msgstr "Abspielen"
+
+msgid "Open Neverhush"
+msgstr "Neverhush öffnen"
+
+msgid "Quit"
+msgstr "Beenden"
+
+msgid "Clear"
+msgstr "Leeren"
+
+msgid "Connect your library"
+msgstr "Deine Bibliothek verbinden"
+
+msgid "Playlists, Liked Songs and search need a free app ID from your Spotify account. You do this once, it takes about two minutes."
+msgstr "Für Playlists, Lieblingssongs und Suche braucht Neverhush eine kostenlose App-ID aus deinem Spotify-Konto. Das machst du einmal, es dauert etwa zwei Minuten."
+
+msgid "Open the developer portal and log in with your Spotify account."
+msgstr "Öffne das Entwicklerportal und melde dich mit deinem Spotify-Konto an."
+
+msgid "Open portal"
+msgstr "Portal öffnen"
+
+msgid "Choose “Create app” there. Name and description don't matter. Enter this redirect URI and tick “Web API”."
+msgstr "Lege dort mit „Create app“ eine App an. Name und Beschreibung sind egal. Trag diese Redirect URI ein und setz das Häkchen bei „Web API“."
+
+msgid "Copy"
+msgstr "Kopieren"
+
+msgid "Copy your app's Client ID here."
+msgstr "Kopiere die Client ID deiner App hierher."
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Connect"
+msgstr "Verbinden"
+
+msgid "Confirm the login in your browser."
+msgstr "Bestätige die Anmeldung in deinem Browser."
+
+msgid "Search this list"
+msgstr "In dieser Liste suchen"
+
+msgid "Original"
+msgstr "Original"
+
+msgid "Title"
+msgstr "Titel"
+
+msgid "Artist"
+msgstr "Künstler"
+
+msgid "Album"
+msgstr "Album"
+
+msgid "Length"
+msgstr "Länge"
+
+msgid "Loading songs"
+msgstr "Songs werden geladen"
+
+msgid "All"
+msgstr "Alles"
+
+msgid "Songs"
+msgstr "Songs"
+
+msgid "Artists"
+msgstr "Interpreten"
+
+msgid "Albums"
+msgstr "Alben"
+
+msgid "Playlists"
+msgstr "Playlists"
+
+msgid "Searching"
+msgstr "Suche läuft"
+
+msgid "Nothing found for “{}”."
+msgstr "Nichts gefunden für „{}“."
+
+msgid "Colors {}"
+msgstr "Farben {}"
+
+msgid "Hue"
+msgstr "Farbton"
+
+msgid "Saturation"
+msgstr "Kräftigkeit"
+
+msgid "Brightness"
+msgstr "Helligkeit"
+
+msgid "Northern lights"
+msgstr "Nordlicht"
+
+msgid "Sunset"
+msgstr "Sonnenuntergang"
+
+msgid "Deep sea"
+msgstr "Tiefsee"
+
+msgid "Cherry"
+msgstr "Kirsche"
+
+msgid "Moss"
+msgstr "Moos"
+
+msgid "Graphite"
+msgstr "Graphit"
+
+msgid "Language"
+msgstr "Sprache"
+
+msgid "Applies to the whole app right away."
+msgstr "Gilt sofort für die ganze App."
+
+msgid "Appearance"
+msgstr "Aussehen"
+
+msgid "Colors"
+msgstr "Farben"
+
+msgid "The app takes its colors from the song's cover."
+msgstr "Die App färbt sich nach dem Cover des Songs."
+
+msgid "Pick a theme or mix your own colors."
+msgstr "Such dir ein Thema aus oder misch deine Farben selbst."
+
+msgid "Always the same, whatever is playing."
+msgstr "Immer gleich, egal welcher Song läuft."
+
+msgid "From cover"
+msgstr "Vom Cover"
+
+msgid "Purple"
+msgstr "Lila"
+
+msgid "Custom"
+msgstr "Eigene"
+
+msgid "Fewer animations"
+msgstr "Weniger Animationen"
+
+msgid "No transitions or dancing bars. This also saves some processing power."
+msgstr "Übergänge und tanzende Balken fallen weg. Das spart auch etwas Rechenzeit."
+
+msgid "There is always music"
+msgstr "Es läuft immer Musik"
+
+msgid "When the music stops, Neverhush plays on after three seconds, even alongside videos and games."
+msgstr "Hört die Musik auf, spielt Neverhush nach drei Sekunden weiter, auch neben Videos und Spielen."
+
+msgid "After you pause"
+msgstr "Nach einer Pause von Hand"
+
+msgid "It stays quiet until you press play."
+msgstr "Es bleibt still, bis du auf Play drückst."
+
+msgid "The music starts again by itself after {} minutes."
+msgstr "Nach {} Minuten geht die Musik von allein weiter."
+
+msgid "Never"
+msgstr "Nie"
+
+msgid "These programs make sound. Turn on the ones the music should make room for."
+msgstr "Diese Programme machen Ton. Schalte ein, wofür die Musik Platz machen soll."
+
+msgid "Ignored"
+msgstr "Wird überhört"
+
+msgid "Making sound now"
+msgstr "Macht gerade Ton"
+
+msgid "Music makes room"
+msgstr "Musik macht Platz"
+
+msgid "Setup"
+msgstr "Einrichtung"
+
+msgid "Setup assistant"
+msgstr "Einrichtungs-Assistent"
+
+msgid "Takes you through player, key, pairing and library again."
+msgstr "Führt dich noch einmal durch Player, Schlüssel, Kopplung und Bibliothek."
+
+msgid "Open"
+msgstr "Öffnen"
+
+msgid "Connected"
+msgstr "Verbunden"
+
+msgid "Connected as {}"
+msgstr "Verbunden als {}"
+
+msgid "Logging out only removes access to your library. The music keeps playing."
+msgstr "Abmelden entfernt nur den Zugriff auf deine Bibliothek. Die Musik läuft weiter."
+
+msgid "Log out"
+msgstr "Abmelden"
+
+msgid "Window"
+msgstr "Fenster"
+
+msgid "Keep playing when closed"
+msgstr "Beim Schließen weiterspielen"
+
+msgid "Neverhush then stays as an icon next to the clock."
+msgstr "Neverhush bleibt dann als Symbol neben der Uhr."
+
+msgid "Version {}. Playback by Spotify Soloist. Neverhush is a private project and not affiliated with Spotify."
+msgstr "Version {}. Wiedergabe über Spotify Soloist. Neverhush ist ein privates Projekt und gehört nicht zu Spotify."
+
+msgid "Welcome to Neverhush"
+msgstr "Willkommen bei Neverhush"
+
+msgid "Your music from Spotify, beautiful and lightweight. With Permaplay there is always something playing on your PC. Setup takes about five minutes."
+msgstr "Deine Musik von Spotify, schön und sparsam. Mit Permaplay läuft an deinem PC immer etwas. Die Einrichtung dauert ungefähr fünf Minuten."
+
+msgid "You need Spotify Premium and internet"
+msgstr "Du brauchst Spotify Premium und Internet"
+
+msgid "Without Premium, Spotify does not allow playback. The music streams live, so nothing plays offline."
+msgstr "Ohne Premium gibt Spotify die Wiedergabe nicht frei. Die Musik kommt live aus dem Netz, offline spielt nichts."
+
+msgid "Neverhush is not affiliated with Spotify"
+msgstr "Neverhush gehört nicht zu Spotify"
+
+msgid "It is a private project. Spotify can change or block access for apps like this at any time."
+msgstr "Es ist ein privates Projekt. Spotify kann den Zugang für solche Apps jederzeit ändern oder sperren."
+
+msgid "You use your own credentials"
+msgstr "Du benutzt deine eigenen Zugänge"
+
+msgid "You get the key and app ID from Spotify yourself. Don't share them or show them in videos or screenshots."
+msgstr "Schlüssel und App-ID holst du dir selbst bei Spotify. Gib sie nicht weiter und zeig sie nicht in Videos oder Screenshots."
+
+msgid "Your data stays on this PC"
+msgstr "Deine Daten bleiben auf diesem PC"
+
+msgid "Neverhush only talks to Spotify. There is no server in between."
+msgstr "Neverhush spricht nur mit Spotify. Es gibt keinen Server dazwischen."
+
+msgid "The player"
+msgstr "Der Player"
+
+msgid "The music is played by Soloist, Spotify's own player without a window. Neverhush is the interface for it."
+msgstr "Die Musik spielt Soloist, Spotifys eigener Player ohne Fenster. Neverhush ist die Oberfläche dazu."
+
+msgid "Soloist is on your PC."
+msgstr "Soloist ist auf deinem PC."
+
+msgid "Download Soloist directly from Spotify, about 10 MB. Neverhush then checks that the file really comes from Spotify."
+msgstr "Soloist direkt von Spotify laden, rund 10 MB. Neverhush prüft danach, dass die Datei wirklich von Spotify stammt."
+
+msgid "Downloaded and ready"
+msgstr "Geladen und bereit"
+
+msgid "Try again"
+msgstr "Nochmal versuchen"
+
+msgid "Download player"
+msgstr "Player laden"
+
+msgid "Your key is saved."
+msgstr "Dein Schlüssel ist gespeichert."
+
+msgid "Get your personal Soloist key from the Spotify portal and paste it here."
+msgstr "Hol dir im Spotify-Portal deinen persönlichen Soloist-Schlüssel und füg ihn hier ein."
+
+msgid "Saved"
+msgstr "Gespeichert"
+
+msgid "Change key"
+msgstr "Schlüssel ändern"
+
+msgid "Soloist key"
+msgstr "Soloist-Schlüssel"
+
+msgid "Checking"
+msgstr "Wird geprüft"
+
+msgid "Save to"
+msgstr "Speichern in"
+
+msgid "Saved episodes"
+msgstr "Gespeicherte Folgen"
+
+msgid "Already in there, click to remove"
+msgstr "Schon drin, zum Entfernen anklicken"
+
+msgid "Save"
+msgstr "Speichern"
+
+msgid "Select it once in Spotify"
+msgstr "Einmal in Spotify auswählen"
+
+msgid "Neverhush is paired with your account. You won't need to do this again."
+msgstr "Neverhush ist mit deinem Konto gekoppelt. Das musst du nicht wiederholen."
+
+msgid "This is how the player logs in to your account. You don't need a password."
+msgstr "So meldet sich der Player an deinem Konto an. Ein Passwort brauchst du dafür nicht."
+
+msgid "Neverhush is ready"
+msgstr "Neverhush ist bereit"
+
+msgid "Open Spotify on your phone or PC. Both must be on the same Wi-Fi or network."
+msgstr "Öffne Spotify am Handy oder PC. Beide müssen im selben WLAN oder Netzwerk sein."
+
+msgid "Play any song and tap the device icon at the bottom."
+msgstr "Spiel irgendeinen Song und tipp unten auf das Geräte-Symbol."
+
+msgid "Choose “Neverhush” from the list."
+msgstr "Wähl „Neverhush“ aus der Liste."
+
+msgid "Neverhush is waiting for you."
+msgstr "Neverhush wartet auf dich."
+
+msgid "The player is starting."
+msgstr "Der Player startet."
+
+msgid "First the player must be downloaded and the key saved."
+msgstr "Zuerst muss der Player geladen und der Schlüssel gespeichert sein."
+
+msgid "Neverhush doesn't show up?"
+msgstr "Neverhush taucht nicht auf?"
+
+msgid "Check that both devices are on the same network and that the firewall allows Soloist. If the connection drops right away, the key is usually wrong. You can change it one step back."
+msgstr "Prüf, ob beide Geräte im selben Netzwerk sind und die Firewall Soloist erlaubt. Bricht die Verbindung sofort ab, stimmt meist der Schlüssel nicht. Den kannst du einen Schritt zurück ändern."
+
+msgid "Your playlists"
+msgstr "Deine Playlists"
+
+msgid "Your library is connected."
+msgstr "Deine Bibliothek ist verbunden."
+
+msgid "This step is optional. Without it, Neverhush only plays what you pick in Spotify."
+msgstr "Dieser Schritt ist freiwillig. Ohne ihn spielt Neverhush nur, was du in Spotify auswählst."
+
+msgid "Make it yours"
+msgstr "Mach es zu deinem"
+
+msgid "You can change all of this later in the settings."
+msgstr "Alles davon kannst du später in den Einstellungen ändern."
+
+msgid "Pick a theme."
+msgstr "Such dir ein Thema aus."
+
+msgid "When the music stops, Neverhush plays on by itself. In the settings you choose programs it makes room for."
+msgstr "Hört die Musik auf, spielt Neverhush von selbst weiter. In den Einstellungen wählst du Programme, für die sie Platz macht."
+
+msgid "No transitions or dancing bars."
+msgstr "Übergänge und tanzende Balken fallen weg."
+
+msgid "All set, have fun!"
+msgstr "Fertig, viel Spaß!"
+
+msgid "Almost done"
+msgstr "Fast fertig"
+
+msgid "These keys are handy:"
+msgstr "Diese Tasten sind praktisch:"
+
+msgid "Music only plays once the player is paired. You can continue in the settings at any time."
+msgstr "Musik läuft erst, wenn der Player gekoppelt ist. Du kannst jederzeit in den Einstellungen weitermachen."
+
+msgid "Space"
+msgstr "Leertaste"
+
+msgid "Play and pause"
+msgstr "Abspielen und Pause"
+
+msgid "Ctrl + →"
+msgstr "Strg + →"
+
+msgid "Ctrl + F"
+msgstr "Strg + F"
+
+msgid "Ctrl + K"
+msgstr "Strg + K"
+
+msgid "Search the open list"
+msgstr "In der offenen Liste suchen"
+
+msgid "Search everywhere"
+msgstr "Überall suchen"
+
+msgid "Set up later"
+msgstr "Später einrichten"
+
+msgid "Let's go"
+msgstr "Los geht's"
+
+msgid "Skip"
+msgstr "Überspringen"
+
+msgid "Next"
+msgstr "Weiter"
+
+msgid "Connect your library first, you can do that on the home page."
+msgstr "Verbinde zuerst deine Bibliothek, das geht auf der Startseite."
+
+msgid "Spotify player is starting"
+msgstr "Spotify-Player startet"
+
+msgid "Copied"
+msgstr "Kopiert"
+
+msgid "Open Spotify on your phone or PC and choose “{}” as the device, then everything is connected."
+msgstr "Öffne Spotify am Handy oder PC und wähle dort „{}“ als Gerät, dann ist alles verbunden."
+
+msgid "Spotify rejected this: {}"
+msgstr "Spotify lehnt das ab: {}"
+
+msgid "Downloading Spotify player, {}%"
+msgstr "Spotify-Player wird geladen, {} %"
+
+msgid "The Spotify player is still missing."
+msgstr "Der Spotify-Player fehlt noch."
+
+msgid "The Soloist key is still missing."
+msgstr "Der Soloist-Schlüssel fehlt noch."
+
+msgid "A color looks like this: #ff8800"
+msgstr "Eine Farbe sieht so aus: #ff8800"
+
+msgid "“{}” is up next"
+msgstr "„{}“ kommt als Nächstes"
+
+msgid "Permaplay is on, from now on there is always music"
+msgstr "Permaplay ist an, ab jetzt läuft immer Musik"
+
+msgid "Permaplay is off"
+msgstr "Permaplay ist aus"
+
+msgid "Waiting for the other sound to end"
+msgstr "Wartet, bis der andere Ton vorbei ist"
+
+msgid "Paused until you press play"
+msgstr "Pause, weiter mit Play"
+
+msgid "Paused, resuming in {} min"
+msgstr "Pause, weiter in {} min"
+
+msgid "Music is playing on another device"
+msgstr "Musik läuft auf einem anderen Gerät"
+
+msgid "Resuming shortly"
+msgstr "Gleich geht es weiter"
+
+msgid "There is nothing here yet."
+msgstr "Hier ist noch nichts."
+
+msgid "No song matches your filter."
+msgstr "Kein Song passt zu deinem Filter."
+
+msgid "{} of {}"
+msgstr "{} von {}"
+
+msgid "{} of {} loaded"
+msgstr "{} von {} geladen"
+
+msgid "{} found, {} of {} searched"
+msgstr "{} gefunden, {} von {} durchsucht"
+
+msgid "Spotify doesn't share the songs in this playlist. Playing it still works."
+msgstr "Spotify gibt die Songs dieser Playlist nicht heraus. Abspielen klappt trotzdem."
+
+msgid "{} Neverhush will try again shortly."
+msgstr "{} Neverhush versucht es gleich noch einmal."
+
+msgid "The Client ID has 32 characters, only digits and a to f."
+msgstr "Die Client ID besteht aus 32 Zeichen, nur Ziffern und a bis f."
+
+msgid "Spotify is connected"
+msgstr "Spotify ist verbunden"
+
+msgid "Keep listening"
+msgstr "Weiterhören"
+
+msgid "Often played"
+msgstr "Oft gehört"
+
+msgid "Your albums"
+msgstr "Deine Alben"
+
+msgid "You don't have any playlists yet."
+msgstr "Du hast noch keine Playlists."
+
+msgid "Added to Liked Songs"
+msgstr "Zu Lieblingssongs hinzugefügt"
+
+msgid "Removed from Liked Songs"
+msgstr "Aus Lieblingssongs entfernt"
+
+msgid "That doesn't look like a key. Please copy all of it from the portal."
+msgstr "Das sieht nicht nach einem Schlüssel aus. Kopiere ihn bitte ganz aus dem Portal."
+
+msgid "1 song"
+msgstr "1 Song"
+
+msgid "{} songs"
+msgstr "{} Songs"
+
+msgid "Your Spotify login has expired."
+msgstr "Die Anmeldung bei Spotify ist abgelaufen."
+
+msgid "Spotify doesn't allow this for this login."
+msgstr "Spotify erlaubt das für diese Anmeldung nicht."
+
+msgid "This is not on Spotify (anymore)."
+msgstr "Das gibt es bei Spotify nicht (mehr)."
+
+msgid "Spotify is slowing us down, try again in a moment."
+msgstr "Spotify bremst gerade, gleich noch einmal versuchen."
+
+msgid "Spotify replied with error {}."
+msgstr "Spotify antwortet mit Fehler {}."
+
+msgid "No connection to Spotify: {}"
+msgstr "Keine Verbindung zu Spotify: {}"
+
+msgid "There is nothing here."
+msgstr "Hier ist nichts."
+
+msgid "Neverhush is connected. You can close this window."
+msgstr "Neverhush ist verbunden. Du kannst dieses Fenster schließen."
+
+msgid "The login didn't work. Try again in Neverhush."
+msgstr "Die Anmeldung hat nicht geklappt. Versuch es in Neverhush noch einmal."
+
+msgid "the login was not completed"
+msgstr "die Anmeldung wurde nicht abgeschlossen"
+
+msgid "access was denied"
+msgstr "Zugriff wurde abgelehnt"
+
+msgid "Soloist could not be downloaded: {}."
+msgstr "Soloist ließ sich nicht laden: {}."
+
+msgid "Soloist doesn't start: {}"
+msgstr "Soloist startet nicht: {}"
+
+msgid "Soloist doesn't accept this key."
+msgstr "Soloist nimmt diesen Schlüssel nicht an."
+
+msgid "The key could not be saved: {}"
+msgstr "Der Schlüssel ließ sich nicht speichern: {}"
+
+msgid "Soloist is not responding."
+msgstr "Soloist antwortet nicht."
+
+msgid "Soloist was closed (code {})."
+msgstr "Soloist wurde beendet (Code {})."
+
+msgid "The connection to Soloist was lost."
+msgstr "Die Verbindung zu Soloist ist abgerissen."
+
+msgid "the signature is not from Spotify"
+msgstr "die Signatur stammt nicht von Spotify"
+
+msgid "{} only plays back your music and is ignored"
+msgstr "{} gibt nur deine Musik wieder und wird überhört"
+
+msgid "Back 15 seconds"
+msgstr "15 Sekunden zurück"
+
+msgid "Forward 30 seconds"
+msgstr "30 Sekunden vor"
+
+msgid "Play next"
+msgstr "Als Nächstes spielen"
+
+msgid "Create"
+msgstr "Anlegen"
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "Remove from library"
+msgstr "Aus Bibliothek entfernen"
+
+msgid "Removed from your library"
+msgstr "Aus deiner Bibliothek entfernt"
+
+msgid "Removed from the playlist"
+msgstr "Aus der Playlist entfernt"
+
+msgid "Remove from this playlist"
+msgstr "Aus dieser Playlist entfernen"
+
+msgid "Device just for Neverhush"
+msgstr "Gerät nur für Neverhush"
+
+msgid "The music goes straight to the output device. Games, videos and Discord may be silent there while it plays."
+msgstr "Die Musik geht direkt ans Ausgabegerät. Spiele, Videos und Discord können dort stumm sein, solange sie läuft."
+
+msgid "Low quality"
+msgstr "Niedrige Qualität"
+
+msgid "Normal quality"
+msgstr "Normale Qualität"
+
+msgid "High quality"
+msgstr "Hohe Qualität"
+
+msgid "Very high quality"
+msgstr "Sehr hohe Qualität"
+
+msgid "Lossless, {} bit"
+msgstr "Lossless, {} Bit"
+
+msgid "Output device"
+msgstr "Ausgabegerät"
+
+msgid "Search library"
+msgstr "Bibliothek durchsuchen"
+
+msgid "You need to sign in again once for this. Your music keeps playing."
+msgstr "Dafür musst du dich einmal neu anmelden. Deine Musik läuft dabei weiter."
+
+msgid "Neverhush needs your permission again before it can change your playlists. Spotify's sign-in page will open briefly in your browser."
+msgstr "Damit Neverhush deine Playlists ändern darf, braucht es ein neues Einverständnis von dir. Es öffnet sich kurz Spotifys Anmeldeseite im Browser."
+
+msgid "Your podcasts"
+msgstr "Deine Podcasts"
+
+msgid "This PC"
+msgstr "Dieser PC"
+
+msgid "You haven't saved any albums yet. Use the heart on an album page."
+msgstr "Du hast noch keine Alben gespeichert. Das Herz auf einer Albumseite macht das."
+
+msgid "You haven't saved any podcasts yet. Search for one and click the heart."
+msgstr "Du hast noch keine Podcasts gespeichert. Such nach einem und tipp auf das Herz."
+
+msgid "You don't have a playlist of your own yet. Enter a name above and the song goes straight in."
+msgstr "Du hast noch keine eigene Playlist. Gib oben einen Namen ein, dann kommt der Song gleich hinein."
+
+msgid "Sign in again once"
+msgstr "Einmal neu anmelden"
+
+msgid "Episode removed"
+msgstr "Folge entfernt"
+
+msgid "Episode saved"
+msgstr "Folge gespeichert"
+
+msgid "Save episode"
+msgstr "Folge speichern"
+
+msgid "Episodes"
+msgstr "Folgen"
+
+msgid "Choose device"
+msgstr "Gerät wählen"
+
+msgid "Chosen device, currently not connected"
+msgstr "Gewähltes Gerät, gerade nicht angeschlossen"
+
+msgid "Save to library"
+msgstr "In Bibliothek speichern"
+
+msgid "Saved to your library"
+msgstr "In deiner Bibliothek gespeichert"
+
+msgid "Loud"
+msgstr "Laut"
+
+msgid "Even out volume"
+msgstr "Lautstärke angleichen"
+
+msgid "Quiet"
+msgstr "Leise"
+
+msgid "Quiet and loud songs play at the same level. Music pauses briefly when you change this."
+msgstr "Leise und laute Songs klingen gleich laut. Beim Umstellen setzt die Musik kurz aus."
+
+msgid "More"
+msgstr "Mehr"
+
+msgid "Playlist name"
+msgstr "Name der Playlist"
+
+msgid "Sign in again"
+msgstr "Neu anmelden"
+
+msgid "New playlist"
+msgstr "Neue Playlist"
+
+msgid "Newest"
+msgstr "Neueste"
+
+msgid "Nothing here has that name."
+msgstr "Nichts davon heißt so."
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Edit playlists"
+msgstr "Playlists bearbeiten"
+
+msgid "Podcast"
+msgstr "Podcast"
+
+msgid "Podcasts"
+msgstr "Podcasts"
+
+msgid "Playing on {}"
+msgstr "Spielt auf {}"
+
+msgid "Now playing on {}"
+msgstr "Spielt jetzt auf {}"
+
+msgid "Search for songs, artists, albums, playlists or podcasts."
+msgstr "Such nach Songs, Künstlern, Alben, Playlists oder Podcasts."
+
+msgid "Looking for devices"
+msgstr "Suche nach Geräten"
+
+msgid "Close search"
+msgstr "Suche schließen"
+
+msgid "Sound"
+msgstr "Ton"
+
+msgid "Waiting for the browser"
+msgstr "Warte auf den Browser"
+
+msgid "Same as the system"
+msgstr "Wie im System eingestellt"
+
+msgid "Loading."
+msgstr "Wird geladen."
+
+msgid "Where should the music play?"
+msgstr "Wo soll die Musik laufen?"
+
+msgid "Add to playlist"
+msgstr "Zu Playlist hinzufügen"
+
+msgid "Added to “{}”"
+msgstr "Zu „{}“ hinzugefügt"
+
+msgid "Already in “{}”"
+msgstr "Ist schon in „{}“"
+
+msgid "Removed from “{}”"
+msgstr "Aus „{}“ entfernt"
+
+msgid "Go to album"
+msgstr "Zum Album"
+
+msgid "Go to podcast"
+msgstr "Zum Podcast"
+
+msgid "played"
+msgstr "gehört"
+
+msgid "{} min left"
+msgstr "noch {} min"
+
+msgid "Open Spotify on your phone or a speaker and the device shows up here."
+msgstr "Öffne Spotify auf dem Handy oder einem Lautsprecher, dann taucht das Gerät hier auf."
+
+msgid "“{}” has been created"
+msgstr "„{}“ ist angelegt"
+
+msgid "Shuffle is on"
+msgstr "Zufällige Wiedergabe ist an"
+
+msgid "Shuffle is off"
+msgstr "Zufällige Wiedergabe ist aus"
+
+msgid "Repeats the whole list"
+msgstr "Wiederholt die ganze Liste"
+
+msgid "Repeats this song"
+msgstr "Wiederholt diesen Song"
+
+msgid "Repeat is off"
+msgstr "Wiederholen ist aus"
+
+msgid "Smart Shuffle mixes in matching songs"
+msgstr "Smart Shuffle mischt passende Songs dazu"
+
+msgid "Suggestion"
+msgstr "Vorschlag"
+
+msgid "{} (suggestion)"
+msgstr "{} (Vorschlag)"
+
+msgid "Full screen"
+msgstr "Vollbild"
+
+msgid "Exit full screen"
+msgstr "Vollbild beenden"
+
+msgid "Amber"
+msgstr "Bernstein"
+
+msgid "by {}"
+msgstr "von {}"
+
+msgid "Go to {}"
+msgstr "Zu {}"
+
+msgid "Singles and EPs"
+msgstr "Singles und EPs"
+
+msgid "This is you"
+msgstr "Das bist du"
+
+msgid "For other people, Spotify only shares their name and public playlists here."
+msgstr "Von anderen Leuten zeigt Spotify hier nur Namen und öffentliche Playlists."
+
+msgid "Show less"
+msgstr "Weniger anzeigen"
+
+msgid "Show more"
+msgstr "Mehr anzeigen"
+
+msgid "Spotify has nothing to share here."
+msgstr "Dazu gibt Spotify nichts heraus."
+
+msgid "My profile"
+msgstr "Mein Profil"
+
+msgid "Louder"
+msgstr "Lauter"
+
+msgid "Quieter"
+msgstr "Leiser"
+
+msgid "Page Up"
+msgstr "Bild auf"
+
+msgid "Page Down"
+msgstr "Bild ab"
+
+msgid "End"
+msgstr "Ende"
+
+msgid "Home key"
+msgstr "Pos 1"
+
+msgid "Insert"
+msgstr "Einfg"
+
+msgid "Ctrl"
+msgstr "Strg"
+
+msgid "Shift"
+msgstr "Umschalt"
+
+msgid "Sleep timer is off"
+msgstr "Einschlaf-Timer ist aus"
+
+msgid "The music will fade out in {} minutes"
+msgstr "Die Musik geht in {} Minuten langsam aus"
+
+msgid "The music stops after this song"
+msgstr "Nach diesem Song ist Schluss"
+
+msgid "End of song"
+msgstr "Songende"
+
+msgid "Add two of Ctrl, Alt and Shift, or use an F key."
+msgstr "Nimm zwei von Strg, Alt und Umschalt dazu oder eine F-Taste."
+
+msgid "You need these keys to type a character like @. Pick another key."
+msgstr "Damit schreibst du sonst ein Zeichen wie @. Nimm eine andere Taste."
+
+msgid "1 playlist"
+msgstr "1 Playlist"
+
+msgid "{} playlists"
+msgstr "{} Playlists"
+
+msgid "“{}” is gone, your playlists are still there"
+msgstr "„{}“ ist aufgelöst, deine Playlists sind noch da"
+
+msgid "1 artist"
+msgstr "1 Künstler"
+
+msgid "{} artists"
+msgstr "{} Künstler"
+
+msgid "What you play most will show up here soon. Neverhush is counting from now on."
+msgstr "Hier steht bald, was du am meisten hörst. Neverhush zählt ab jetzt mit."
+
+msgid "{} of music, {} and {}"
+msgstr "{} Musik, {} und {}"
+
+msgid "Played once"
+msgstr "1 Mal gehört"
+
+msgid "Played {} times"
+msgstr "{} Mal gehört"
+
+msgid "Your recap is deleted"
+msgstr "Dein Rückblick ist gelöscht"
+
+msgid "{} min"
+msgstr "{} Min."
+
+msgid "{} h {} min"
+msgstr "{} Std. {} Min."
+
+msgid "Large window"
+msgstr "Großes Fenster"
+
+msgid "Remove from Liked Songs"
+msgstr "Aus Lieblingssongs entfernen"
+
+msgid "Recap"
+msgstr "Rückblick"
+
+msgid "4 weeks"
+msgstr "4 Wochen"
+
+msgid "6 months"
+msgstr "Halbes Jahr"
+
+msgid "All time"
+msgstr "Immer"
+
+msgid "Your artists"
+msgstr "Deine Künstler"
+
+msgid "Your songs"
+msgstr "Deine Songs"
+
+msgid "Counted on this PC only, from half a minute per song. None of it leaves this PC."
+msgstr "Gezählt wird nur auf diesem PC, ab einer halben Minute je Song. Nichts davon verlässt ihn."
+
+msgid "Really delete?"
+msgstr "Wirklich löschen?"
+
+msgid "Delete recap"
+msgstr "Rückblick löschen"
+
+msgid "Press keys"
+msgstr "Tasten drücken"
+
+msgid "No keys"
+msgstr "Keine Tasten"
+
+msgid "Keyboard shortcuts"
+msgstr "Tastenkürzel"
+
+msgid "Keys that work everywhere"
+msgstr "Tasten für jedes Programm"
+
+msgid "Control the music while you are gaming or using another window."
+msgstr "Steuern die Musik auch, während du spielst oder ein anderes Fenster offen ist."
+
+msgid "Esc cancels, Delete removes the shortcut."
+msgstr "Esc bricht ab, Entf löscht das Kürzel."
+
+msgid "Another program already uses these keys."
+msgstr "Diese Tasten benutzt schon ein anderes Programm."
+
+msgid "New folder"
+msgstr "Neuer Ordner"
+
+msgid "Into a new folder"
+msgstr "In neuen Ordner"
+
+msgid "Rename"
+msgstr "Umbenennen"
+
+msgid "Remove folder"
+msgstr "Ordner auflösen"
+
+msgid "Rename folder"
+msgstr "Ordner umbenennen"
+
+msgid "Folders only exist here in Neverhush, nothing changes in Spotify."
+msgstr "Ordner gibt es nur hier in Neverhush, in Spotify ändert sich nichts."
+
+msgid "Folder name"
+msgstr "Name des Ordners"
+
+msgid "Sleep timer"
+msgstr "Einschlaf-Timer"
+
+msgid "{} minutes"
+msgstr "{} Minuten"
+
+msgid "Until this song ends"
+msgstr "Bis dieser Song vorbei ist"
+
+msgid "Turn off"
+msgstr "Ausschalten"
+
+msgid "The music slowly gets quieter and then stays off, even with Permaplay."
+msgstr "Die Musik wird langsam leiser und bleibt dann aus, auch mit Permaplay."
+
+msgid "Change folder"
+msgstr "Ordner ändern"
+
+msgid "Put in folder"
+msgstr "In Ordner legen"
+
+msgid "Create playlist or folder"
+msgstr "Playlist oder Ordner anlegen"
+
+msgid "Mini player"
+msgstr "Mini-Player"
+
+msgid "About Neverhush"
+msgstr "Über Neverhush"
+
+msgid "Something not working?"
+msgstr "Etwas klappt nicht?"
+
+msgid "Copies the version, player status and last crash. Your songs, account and keys are not included."
+msgstr "Kopiert Version, Zustand des Players und den letzten Absturz. Songs, Konto und Schlüssel stehen nicht darin."
+
+msgid "Copy report"
+msgstr "Bericht kopieren"
+
+msgid "Report copied, you can paste it now"
+msgstr "Bericht kopiert, du kannst ihn jetzt einfügen"
+
+msgid "Download Soloist straight from Spotify, about 10 MB. Spotify offers no signature for Linux, so Neverhush cannot verify the file."
+msgstr "Soloist direkt von Spotify laden, rund 10 MB. Für Linux bietet Spotify keine Signatur an, Neverhush kann die Datei deshalb nicht prüfen."
+
+msgid "No internet. Neverhush only works with a connection."
+msgstr "Kein Internet. Neverhush funktioniert nur mit Verbindung."

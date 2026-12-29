@@ -1,0 +1,1037 @@
+import { ListView, ScrollView, AboutSlint } from "std-widgets.slint";
+import { View, Do, Theme, Motion, Page, Glass, Icon, IconButton, RoundPlay, Cover, Switch, TextButton, SongRow, ShelfRow, Equalizer, Tile, SoundApp, Field, Chip, Logo, PlayCover, MenuRow, PersonLink, Hotkey } from "base.slint";
+
+component QuickTile inherits Rectangle {
+    in property <Tile> tile;
+    height: 64px;
+    border-radius: 22px;
+    background: touch.has-hover || cover.has-hover ? #ffffff29 : #ffffff16;
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    accessible-label: root.tile.title;
+    accessible-action-default => { Do.open(root.tile.uri); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Do.open(root.tile.uri); }
+    }
+    HorizontalLayout {
+        padding: 6px;
+        padding-right: 14px;
+        spacing: 13px;
+        cover := PlayCover {
+            tile: root.tile;
+            size: 52px;
+            lit: touch.has-hover;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.tile.title;
+            color: Theme.ink;
+            font-size: 15px;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.tile.current : VerticalLayout {
+            alignment: center;
+            Equalizer { }
+        }
+    }
+}
+
+export component Step inherits HorizontalLayout {
+    in property <string> number;
+    in property <string> text;
+    spacing: 14px;
+    Rectangle {
+        width: 28px;
+        Rectangle {
+            y: 0;
+            height: 28px;
+            border-radius: 14px;
+            background: View.accent;
+            Text {
+                text: root.number;
+                color: Theme.on-accent;
+                font-family: Theme.display;
+                font-size: 16px;
+            }
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: start;
+        spacing: 10px;
+        padding-top: 4px;
+        Text {
+            text: root.text;
+            color: Theme.ink;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
+        @children
+    }
+}
+
+/// Setup of the Spotify library, on the home page and in the settings.
+export component Setup inherits Glass {
+    height: content.preferred-height;
+    content := VerticalLayout {
+        padding: 26px;
+        spacing: 20px;
+        VerticalLayout {
+            spacing: 6px;
+            Text {
+                text: @tr("Connect your library");
+                color: Theme.glow;
+                font-family: Theme.display;
+                font-size: 21px;
+            }
+            Text {
+                text: @tr("Playlists, Liked Songs and search need a free app ID from your Spotify account. You do this once, it takes about two minutes.");
+                color: Theme.soft;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
+        }
+        Step {
+            number: "1";
+            text: @tr("Open the developer portal and log in with your Spotify account.");
+            HorizontalLayout {
+                alignment: start;
+                TextButton {
+                    text: @tr("Open portal");
+                    clicked => { Do.open-portal(); }
+                }
+            }
+        }
+        Step {
+            number: "2";
+            text: @tr("Choose “Create app” there. Name and description don't matter. Enter this redirect URI and tick “Web API”.");
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                uri := Field {
+                    width: 300px;
+                    text: View.redirect;
+                    read-only: true;
+                }
+                TextButton {
+                    text: @tr("Copy");
+                    clicked => {
+                        uri.copy-all();
+                        Do.copied();
+                    }
+                }
+            }
+        }
+        Step {
+            number: "3";
+            text: @tr("Copy your app's Client ID here.");
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                id := Field {
+                    width: 300px;
+                    placeholder: "Client ID";
+                    text <=> View.client-id;
+                    accepted => { Do.connect(View.client-id); }
+                }
+                TextButton {
+                    text: View.connecting ? @tr("Cancel") : @tr("Connect");
+                    primary: !View.connecting;
+                    enabled: View.client-id != "";
+                    clicked => {
+                        if (View.connecting) { Do.cancel-connect(); } else { Do.connect(View.client-id); }
+                    }
+                }
+            }
+        }
+        if View.connecting : Text {
+            text: @tr("Confirm the login in your browser.");
+            color: Theme.glow;
+            font-size: 14px;
+        }
+    }
+}
+
+export component StartPage inherits ScrollView {
+    private property <length> column: self.visible-width - 14px;
+    horizontal-scrollbar-policy: always-off;
+    content-width: self.visible-width;
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        x: 0;
+        y: 0;
+        width: root.column;
+        alignment: start;
+        spacing: 30px;
+        padding-bottom: 20px;
+        if !View.connected : Setup { }
+        if View.quick.length > 0 : Rectangle {
+            property <length> tile-width: (self.width - 24px) / 3;
+            height: ceil(View.quick.length / 3) * 76px - 12px;
+            for tile[i] in View.quick : QuickTile {
+                x: mod(i, 3) * (parent.tile-width + 12px);
+                y: floor(i / 3) * 76px;
+                width: parent.tile-width;
+                tile: tile;
+            }
+        }
+        for shelf in View.shelves : ShelfRow { shelf: shelf; }
+        if View.queue.length > 0 && !View.connected : VerticalLayout {
+            spacing: 8px;
+            Text {
+                text: @tr("Up next");
+                color: Theme.glow;
+                font-family: Theme.display;
+                font-size: 21px;
+            }
+            for song[i] in View.queue : SongRow {
+                song: song;
+                can-queue: false;
+                clicked => { Do.play-queued(i); }
+            }
+        }
+    }
+}
+
+export component CollectionPage inherits Rectangle {
+    // Only shrink if there is still something left to scroll afterwards. Otherwise the header pops open again
+    // immediately.
+    private property <bool> small: songs.content-y < -30px && View.songs.length * 58px > root.height - 232px + 160px;
+    private property <length> cover-size: root.small ? 56px : 168px;
+    private property <length> tools: root.cover-size + 16px;
+    private property <int> grab: View.grab-filter;
+    animate cover-size { duration: Motion.time(320ms); easing: Motion.glide; }
+    changed grab => { filter.grab(); }
+
+    // Reordering: which song is being dragged, where the mouse is and before which position it lands.
+    private property <bool> movable: View.list-editable && View.list-sort == 0 && !View.list-reverse && View.list-filter == "";
+    private property <int> from: -1;
+    // Measured in the window, because the header gets smaller while scrolling and the list moves up.
+    private property <length> mouse;
+    private property <length> at: root.mouse - songs.absolute-position.y;
+    private property <int> gap: round((root.at - songs.content-y) / 58px).clamp(0, View.songs.length);
+    function drop(done: bool) {
+        if (done && root.from >= 0) { Do.move-song(root.from, root.gap); }
+        root.from = -1;
+    }
+
+    HorizontalLayout {
+        y: 0;
+        height: root.cover-size;
+        spacing: 24px;
+        padding-right: 14px;
+        Cover {
+            source: root.cover-size < 60px ? View.list-cover-small : View.list-cover;
+            size: root.cover-size;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 4px;
+            Text {
+                text: View.list-title;
+                color: Theme.glow;
+                font-family: Theme.display;
+                font-size: root.small ? 26px : 52px;
+                overflow: elide;
+                animate font-size { duration: Motion.time(320ms); easing: Motion.glide; }
+            }
+            Text {
+                text: View.list-subtitle;
+                color: Theme.soft;
+                font-size: 15px;
+                overflow: elide;
+            }
+            if View.list-by != "" && !root.small : HorizontalLayout {
+                PersonLink {
+                    horizontal-stretch: 0;
+                    uri: View.list-by-uri;
+                    name: View.list-by;
+                    text: @tr("by {}", View.list-by);
+                    tint: Theme.ink;
+                    lit: Theme.glow;
+                    font-size: 15px;
+                    font-weight: 600;
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+        }
+        if View.list-can-save : VerticalLayout {
+            alignment: center;
+            IconButton {
+                width: 44px;
+                height: 44px;
+                icon-size: 24px;
+                icon: View.list-saved ? @image-url("icons/heart-full.svg") : @image-url("icons/heart.svg");
+                active: View.list-saved;
+                label: View.list-saved ? @tr("Remove from library") : @tr("Save to library");
+                clicked => { Do.toggle-save(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            RoundPlay {
+                size: min(60px, root.cover-size);
+                playing: View.list-playing && View.playing;
+                clicked => {
+                    if (View.list-playing) { Do.toggle-play(); } else { Do.play(View.list-uri); }
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        y: root.tools;
+        height: 38px;
+        padding-right: 14px;
+        spacing: 7px;
+        filter := Field {
+            height: 38px;
+            horizontal-stretch: 1;
+            min-width: 150px;
+            max-width: 340px;
+            icon: @image-url("icons/search.svg");
+            placeholder: @tr("Search this list");
+            clearable: true;
+            text <=> View.list-filter;
+            edited(text) => { Do.filter(text); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        for by in View.list-podcast ? [{ id: 0, name: @tr("Newest") }, { id: 1, name: @tr("Title") }, { id: 4, name: @tr("Length") }] : [{ id: 0, name: @tr("Original") }, { id: 1, name: @tr("Title") }, { id: 2, name: @tr("Artist") }, { id: 3, name: @tr("Album") }, { id: 4, name: @tr("Length") }] : VerticalLayout {
+            alignment: center;
+            Chip {
+                text: by.id == View.list-sort && View.list-reverse ? by.name + " ↑" : by.id == View.list-sort && by.id > 0 ? by.name + " ↓" : by.name;
+                active: by.id == View.list-sort;
+                clicked => { Do.sort(by.id); }
+            }
+        }
+    }
+
+    songs := ListView {
+        y: root.tools + 48px;
+        width: 100%;
+        height: root.height - self.y;
+        horizontal-scrollbar-policy: always-off;
+        for song[i] in View.songs : SongRow {
+            width: songs.visible-width - 14px;
+            song: song;
+            opacity: root.from == i ? 0.35 : 1;
+            movable: root.movable;
+            clicked => { Do.play-song(song.uri); }
+            pulled(y) => {
+                if (root.from < 0) { root.from = i; }
+                root.mouse = y;
+            }
+            dropped(done) => { root.drop(done); }
+        }
+    }
+    if root.from >= 0 : Rectangle {
+        y: songs.y;
+        width: songs.width;
+        height: songs.height;
+        clip: true;
+        // While scrolling, the dragged row disappears at some point, then this area takes over the mouse.
+        TouchArea {
+            mouse-cursor: grabbing;
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.move) { root.mouse = self.absolute-position.y + self.mouse-y; }
+                if (e.kind == PointerEventKind.up) { root.drop(true); }
+            }
+        }
+        // The song goes here.
+        if root.gap != root.from && root.gap != root.from + 1 : Rectangle {
+            x: 10px;
+            y: (root.gap * 58px + songs.content-y - 2px).clamp(0px, parent.height - 4px);
+            width: parent.width - 34px;
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.glow;
+        }
+        Rectangle {
+            x: 26px;
+            y: (root.at - 20px).clamp(0px, parent.height - self.height);
+            width: min(name.preferred-width + 40px, parent.width - 60px);
+            height: 40px;
+            border-radius: 20px;
+            background: View.accent;
+            name := Text {
+                x: 20px;
+                width: parent.width - 40px;
+                text: View.songs[root.from].title;
+                color: Theme.on-accent;
+                font-size: 15px;
+                font-weight: 700;
+                overflow: elide;
+            }
+        }
+        Timer {
+            interval: 16ms;
+            running: root.at < 40px || root.at > songs.height - 40px;
+            triggered => {
+                songs.content-y = (songs.content-y + (root.at < 40px ? 10px : -10px)).clamp(min(0px, songs.visible-height - View.songs.length * 58px), 0px);
+            }
+        }
+    }
+
+    if View.songs.length == 0 : Text {
+        text: View.loading ? @tr("Loading songs") : View.empty-hint;
+        color: Theme.soft;
+        font-size: 15px;
+        y: root.tools + 70px;
+    }
+}
+
+export component SearchPage inherits ScrollView {
+    horizontal-scrollbar-policy: always-off;
+    content-width: self.visible-width;
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        x: 0;
+        y: 0;
+        width: root.visible-width - 14px;
+        alignment: start;
+        spacing: 30px;
+        padding-bottom: 20px;
+        if !View.connected : Setup { }
+        if View.connected && View.query != "" : HorizontalLayout {
+            alignment: start;
+            spacing: 7px;
+            for name[i] in [@tr("All"), @tr("Songs"), @tr("Artists"), @tr("Albums"), @tr("Playlists"), @tr("Podcasts")] : Chip {
+                text: name;
+                active: i == View.found-kind;
+                clicked => { Do.show-kind(i); }
+            }
+        }
+        if View.found-songs.length > 0 : VerticalLayout {
+            spacing: 6px;
+            Text {
+                text: View.found-title;
+                color: Theme.glow;
+                font-family: Theme.display;
+                font-size: 21px;
+            }
+            for song in View.found-songs : SongRow {
+                song: song;
+                clicked => { Do.play-song(song.uri); }
+            }
+        }
+        for shelf in View.found-shelves : ShelfRow {
+            shelf: shelf;
+            wrap: View.found-kind > 0;
+        }
+        if View.connected && View.found-songs.length == 0 && View.found-shelves.length == 0 : Text {
+            text: View.query == "" ? @tr("Search for songs, artists, albums, playlists or podcasts.") : View.loading ? @tr("Searching") : @tr("Nothing found for “{}”.", View.query);
+            color: Theme.soft;
+            font-size: 15px;
+        }
+    }
+}
+
+/// Artist or other people: picture, songs, albums and playlists.
+export component ProfilePage inherits Rectangle {
+    /// How many songs are visible until you expand them all.
+    private property <bool> all;
+    private property <string> who: View.profile-uri;
+    // As with lists: when scrolling, the header gets small and stays at the top.
+    private property <bool> small: scroll.content-y < -30px && body.preferred-height > root.height - 184px + 160px;
+    private property <length> face: root.small ? 56px : 168px;
+    animate face { duration: Motion.time(320ms); easing: Motion.glide; }
+    changed who => {
+        root.all = false;
+        scroll.content-y = 0;
+    }
+
+    HorizontalLayout {
+        y: 0;
+        height: root.face;
+        spacing: 24px;
+        padding-right: 14px;
+        Rectangle {
+            width: root.face;
+            border-radius: root.face / 2;
+            background: View.profile-image.width > 0 ? transparent : View.accent;
+            if View.profile-image.width == 0 : Text {
+                text: View.profile-letter;
+                color: Theme.on-accent;
+                font-family: Theme.display;
+                font-size: root.face * 0.55;
+            }
+            Image {
+                width: 100%;
+                height: 100%;
+                source: root.face < 60px && View.profile-image-small.width > 0 ? View.profile-image-small : View.profile-image;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: root.small ? 0px : 4px;
+            Text {
+                text: View.profile-title;
+                color: Theme.glow;
+                font-family: Theme.display;
+                font-size: root.small ? 26px : View.profile-title.character-count > 18 ? 42px : 60px;
+                overflow: elide;
+                animate font-size { duration: Motion.time(320ms); easing: Motion.glide; }
+            }
+            Text {
+                text: View.profile-note;
+                color: Theme.soft;
+                font-size: 15px;
+                wrap: root.small ? no-wrap : word-wrap;
+                overflow: elide;
+            }
+        }
+        if View.profile-artist : VerticalLayout {
+            alignment: center;
+            RoundPlay {
+                size: min(60px, root.face);
+                playing: View.profile-playing && View.playing;
+                clicked => {
+                    if (View.profile-playing) { Do.toggle-play(); } else { Do.play(View.profile-uri); }
+                }
+            }
+        }
+    }
+
+    scroll := ScrollView {
+        y: root.face + 16px;
+        width: 100%;
+        height: root.height - self.y;
+        horizontal-scrollbar-policy: always-off;
+        content-width: self.visible-width;
+        content-height: body.preferred-height;
+        body := VerticalLayout {
+            x: 0;
+            y: 0;
+            width: scroll.visible-width - 14px;
+            alignment: start;
+            spacing: 30px;
+            padding-top: 14px;
+            padding-bottom: 20px;
+            if View.profile-songs.length > 0 : VerticalLayout {
+                spacing: 0px;
+                Text {
+                    text: @tr("Songs");
+                    color: Theme.glow;
+                    font-family: Theme.display;
+                    font-size: 24px;
+                }
+                Rectangle { height: 8px; }
+                for song[i] in View.profile-songs : Rectangle {
+                    height: root.all || i < 5 ? 58px : 0px;
+                    visible: root.all || i < 5;
+                    clip: true;
+                    SongRow {
+                        song: song;
+                        clicked => { Do.play-song(song.uri); }
+                    }
+                }
+                if View.profile-songs.length > 5 : HorizontalLayout {
+                    padding-top: 14px;
+                    alignment: start;
+                    TextButton {
+                        text: root.all ? @tr("Show less") : @tr("Show more");
+                        clicked => { root.all = !root.all; }
+                    }
+                }
+            }
+            for shelf in View.profile-shelves : ShelfRow {
+                shelf: shelf;
+                wrap: true;
+            }
+            if View.loading || View.profile-empty : Text {
+                text: View.loading ? @tr("Loading.") : @tr("Spotify has nothing to share here.");
+                color: Theme.soft;
+                font-size: 15px;
+            }
+        }
+    }
+}
+
+/// Slider with a colored track
+component ColourSlider inherits Rectangle {
+    in property <string> label;
+    in property <brush> track;
+    in-out property <float> value;
+    callback moved();
+    height: 22px;
+    horizontal-stretch: 1;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: round(root.value * 100) + " %";
+    Rectangle {
+        height: 12px;
+        border-radius: 6px;
+        background: root.track;
+    }
+    Rectangle {
+        x: root.value * (root.width - self.width);
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        background: Theme.ink;
+        border-width: 5px;
+        border-color: Theme.raised;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        function pick() {
+            root.value = ((self.mouse-x - 11px) / (root.width - 22px)).clamp(0, 1);
+            root.moved();
+        }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { self.pick(); }
+        }
+        moved => { self.pick(); }
+    }
+}
+
+struct Preset {
+    name: string,
+    colour: color,
+}
+
+component PresetTile inherits Rectangle {
+    in property <Preset> preset;
+    private property <bool> active: View.look == "own" && View.own-colour == root.preset.colour;
+    height: 66px;
+    accessible-role: button;
+    accessible-label: @tr("Colors {}", root.preset.name);
+    accessible-action-default => { touch.clicked(); }
+    Rectangle {
+        y: 0;
+        height: 42px;
+        border-radius: 21px;
+        background: root.preset.colour;
+        border-width: root.active ? 4px : touch.has-hover ? 2px : 0px;
+        border-color: Theme.ink;
+    }
+    Text {
+        y: 47px;
+        width: 100%;
+        text: root.preset.name;
+        color: root.active ? Theme.ink : Theme.soft;
+        font-size: 12px;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Do.set-colour(root.preset.colour); }
+    }
+}
+
+/// Mix the color yourself.
+component Mixer inherits VerticalLayout {
+    private property <color> chosen: View.own-colour;
+    private property <float> hue;
+    private property <float> strength;
+    private property <float> light;
+    private property <color> mixed: hsv(root.hue * 360, root.strength, root.light);
+    function load() {
+        root.hue = root.chosen.to-hsv().hue / 360;
+        root.strength = root.chosen.to-hsv().saturation;
+        root.light = root.chosen.to-hsv().value;
+        code.text = "";
+    }
+    function apply() { Do.set-colour(root.mixed); }
+    init => { root.load(); }
+    changed chosen => { if (root.chosen != root.mixed) { root.load(); } }
+    spacing: 16px;
+
+    HorizontalLayout {
+        spacing: 7px;
+        Rectangle {
+            width: 38px;
+            height: 38px;
+            border-radius: 19px;
+            background: View.own-colour;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        code := Field {
+            width: 120px;
+            height: 38px;
+            placeholder: "#ff8800";
+            accepted => { Do.set-hex(self.text); }
+        }
+    }
+    ColourSlider {
+        label: @tr("Hue");
+        value <=> root.hue;
+        track: @linear-gradient(90deg, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+        moved => { root.apply(); }
+    }
+    ColourSlider {
+        label: @tr("Saturation");
+        value <=> root.strength;
+        track: @linear-gradient(90deg, hsv(root.hue * 360, 0, root.light) 0%, hsv(root.hue * 360, 1, root.light) 100%);
+        moved => { root.apply(); }
+    }
+    ColourSlider {
+        label: @tr("Brightness");
+        value <=> root.light;
+        track: @linear-gradient(90deg, #000000 0%, hsv(root.hue * 360, root.strength, 1) 100%);
+        moved => { root.apply(); }
+    }
+}
+
+/// Own color: click a ready-made theme or mix it yourself.
+export component Colours inherits VerticalLayout {
+    /// Only the ready-made themes, without the color mixer.
+    in property <bool> compact;
+    private property <[Preset]> presets: [
+        { name: "Neverhush", colour: #cbb2f9 },
+        { name: @tr("Amber"), colour: #ffc43d },
+        { name: @tr("Sunset"), colour: #ff9a6b },
+        { name: @tr("Cherry"), colour: #ff9db5 },
+        { name: @tr("Deep sea"), colour: #8fd0ff },
+        { name: @tr("Northern lights"), colour: #8df5cf },
+        { name: @tr("Moss"), colour: #cdee8a },
+        { name: @tr("Graphite"), colour: #c3c6d0 },
+    ];
+    spacing: 16px;
+
+    Rectangle {
+        property <length> tile: (self.width - 3 * 12px) / 4;
+        height: 2 * 66px + 10px;
+        for preset[i] in root.presets : PresetTile {
+            x: mod(i, 4) * (parent.tile + 12px);
+            y: floor(i / 4) * 76px;
+            width: parent.tile;
+            preset: preset;
+        }
+    }
+    if !root.compact : Mixer { }
+}
+
+component Setting inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> text;
+    spacing: 20px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 3px;
+        Text {
+            text: root.title;
+            color: Theme.ink;
+            font-size: 15px;
+            font-weight: 600;
+        }
+        if root.text != "" : Text {
+            text: root.text;
+            color: Theme.soft;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        @children
+    }
+}
+
+component Section inherits Glass {
+    in property <string> title;
+    height: inner.preferred-height;
+    inner := VerticalLayout {
+        padding: 24px;
+        spacing: 18px;
+        Text {
+            text: root.title;
+            color: Theme.glow;
+            font-family: Theme.display;
+            font-size: 24px;
+        }
+        @children
+    }
+}
+
+export component Languages inherits HorizontalLayout {
+    alignment: start;
+    spacing: 7px;
+    for lang in [{ id: "de", name: "Deutsch" }, { id: "en", name: "English" }, { id: "es", name: "Español" }, { id: "fr", name: "Français" }] : Chip {
+        text: lang.name;
+        active: View.language == lang.id;
+        clicked => { Do.set-language(lang.id); }
+    }
+}
+
+/// Shows a keyboard shortcut and records a new one after a click.
+component KeyField inherits Rectangle {
+    in property <Hotkey> hotkey;
+    in property <int> index;
+    private property <bool> recording: View.recording == root.index;
+    changed recording => { if (root.recording) { keys.focus(); } }
+    width: 250px;
+    height: 38px;
+    border-radius: 19px;
+    background: root.recording ? View.accent : touch.has-hover ? Theme.hover : Theme.faint;
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    accessible-label: root.hotkey.name + ", " + root.hotkey.keys;
+    accessible-action-default => { touch.clicked(); }
+    Text {
+        text: root.recording ? @tr("Press keys") : root.hotkey.keys == "" ? @tr("No keys") : root.hotkey.keys;
+        color: root.recording ? Theme.on-accent : root.hotkey.keys == "" ? Theme.soft : Theme.ink;
+        font-size: 14px;
+        font-weight: 600;
+    }
+    keys := FocusScope {
+        focus-on-tab-navigation: false;
+        key-pressed(e) => {
+            if (!root.recording) { return reject; }
+            if (e.text == Key.Escape) { Do.record-hotkey(-1); } else { Do.press-hotkey(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift); }
+            return accept;
+        }
+        changed has-focus => { if (!self.has-focus && root.recording) { Do.record-hotkey(-1); } }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Do.record-hotkey(root.recording ? -1 : root.index); }
+    }
+}
+
+export component SettingsPage inherits ScrollView {
+    horizontal-scrollbar-policy: always-off;
+    content-width: self.visible-width;
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        x: 0;
+        y: 0;
+        width: min(root.visible-width - 14px, 820px);
+        alignment: start;
+        spacing: 16px;
+        padding-bottom: 20px;
+        Section {
+            title: @tr("Appearance");
+            Setting {
+                title: @tr("Language");
+                text: @tr("Applies to the whole app right away.");
+                Languages { }
+            }
+            Setting {
+                title: @tr("Colors");
+                text: View.look == "cover" ? @tr("The app takes its colors from the song's cover.") : View.look == "own" ? @tr("Pick a theme or mix your own colors.") : @tr("Always the same, whatever is playing.");
+                HorizontalLayout {
+                    spacing: 7px;
+                    Chip {
+                        text: @tr("From cover");
+                        active: View.look == "cover";
+                        clicked => { Do.set-look("cover"); }
+                    }
+                    Chip {
+                        text: @tr("Purple");
+                        active: View.look == "standard";
+                        clicked => { Do.set-look("standard"); }
+                    }
+                    Chip {
+                        text: @tr("Custom");
+                        active: View.look == "own";
+                        clicked => { Do.set-look("own"); }
+                    }
+                }
+            }
+            if View.look == "own" : Colours { }
+            Setting {
+                title: @tr("Fewer animations");
+                text: @tr("No transitions or dancing bars. This also saves some processing power.");
+                Switch {
+                    on: View.calm;
+                    label: @tr("Fewer animations");
+                    toggled(on) => { Do.set-calm(on); }
+                }
+            }
+        }
+        Section {
+            title: @tr("Sound");
+            Setting {
+                title: @tr("Even out volume");
+                text: @tr("Quiet and loud songs play at the same level. Music pauses briefly when you change this.");
+                HorizontalLayout {
+                    spacing: 7px;
+                    for level in [{ id: "off", name: @tr("Off") }, { id: "quiet", name: @tr("Quiet") }, { id: "normal", name: @tr("Normal") }, { id: "loud", name: @tr("Loud") }] : Chip {
+                        text: level.name;
+                        active: View.loudness == level.id;
+                        clicked => { Do.set-loudness(level.id); }
+                    }
+                }
+            }
+            Setting {
+                title: @tr("Device just for Neverhush");
+                text: @tr("The music goes straight to the output device. Games, videos and Discord may be silent there while it plays.");
+                Switch {
+                    on: View.exclusive;
+                    label: @tr("Device just for Neverhush");
+                    toggled(on) => { Do.set-exclusive(on); }
+                }
+            }
+            VerticalLayout {
+                spacing: 6px;
+                Text {
+                    text: @tr("Output device");
+                    color: Theme.ink;
+                    font-size: 15px;
+                    font-weight: 600;
+                }
+                for output in View.outputs : MenuRow {
+                    icon: @image-url("icons/speaker.svg");
+                    text: output.name;
+                    checked: output.current;
+                    clicked => { Do.set-output(output.id); }
+                }
+            }
+        }
+        Section {
+            title: "Permaplay";
+            Setting {
+                title: @tr("There is always music");
+                text: @tr("When the music stops, Neverhush plays on after three seconds, even alongside videos and games.");
+                Switch {
+                    on: View.permaplay;
+                    label: "Permaplay";
+                    toggled => { Do.toggle-permaplay(); }
+                }
+            }
+            if View.permaplay : Setting {
+                title: @tr("After you pause");
+                text: View.hold-minutes == 0 ? @tr("It stays quiet until you press play.") : @tr("The music starts again by itself after {} minutes.", View.hold-minutes);
+                HorizontalLayout {
+                    spacing: 7px;
+                    for minutes in [5, 10, 30, 0] : Chip {
+                        text: minutes == 0 ? @tr("Never") : minutes + " min";
+                        active: View.hold-minutes == minutes;
+                        clicked => { Do.set-hold(minutes); }
+                    }
+                }
+            }
+            if View.sound-apps.length > 0 : Text {
+                text: @tr("These programs make sound. Turn on the ones the music should make room for.");
+                color: Theme.soft;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            for app in View.sound-apps : Setting {
+                title: app.label;
+                text: !app.yields ? @tr("Ignored") : app.audible ? @tr("Making sound now") : @tr("Music makes room");
+                Switch {
+                    on: app.yields;
+                    label: app.label;
+                    toggled(on) => { Do.set-yields(app.name, on); }
+                }
+            }
+        }
+        if View.hotkeys-possible : Section {
+            title: @tr("Keyboard shortcuts");
+            Setting {
+                title: @tr("Keys that work everywhere");
+                text: @tr("Control the music while you are gaming or using another window.");
+                Switch {
+                    on: View.hotkeys-on;
+                    label: @tr("Keys that work everywhere");
+                    toggled(on) => { Do.set-hotkeys-on(on); }
+                }
+            }
+            for hotkey[i] in View.hotkeys-on ? View.hotkeys : [] : Setting {
+                title: hotkey.name;
+                text: View.recording == i ? @tr("Esc cancels, Delete removes the shortcut.") : hotkey.taken ? @tr("Another program already uses these keys.") : "";
+                KeyField {
+                    hotkey: hotkey;
+                    index: i;
+                }
+            }
+        }
+        Section {
+            title: @tr("Setup");
+            Setting {
+                title: @tr("Setup assistant");
+                text: @tr("Takes you through player, key, pairing and library again.");
+                TextButton {
+                    text: @tr("Open");
+                    clicked => { Do.open-wizard(0); }
+                }
+            }
+        }
+        if !View.connected : Setup { }
+        if View.connected : Section {
+            title: "Spotify";
+            Setting {
+                title: View.account == "" ? @tr("Connected") : @tr("Connected as {}", View.account);
+                text: @tr("Logging out only removes access to your library. The music keeps playing.");
+                HorizontalLayout {
+                    spacing: 10px;
+                    TextButton {
+                        text: @tr("My profile");
+                        clicked => { Do.open-me(); }
+                    }
+                    TextButton {
+                        text: @tr("Log out");
+                        clicked => { Do.disconnect(); }
+                    }
+                }
+            }
+            if !View.can-edit && View.account != "" : Setting {
+                title: @tr("Edit playlists");
+                text: @tr("You need to sign in again once for this. Your music keeps playing.");
+                TextButton {
+                    text: View.connecting ? @tr("Waiting for the browser") : @tr("Sign in again");
+                    enabled: !View.connecting;
+                    clicked => { Do.relogin(); }
+                }
+            }
+        }
+        Section {
+            title: @tr("Window");
+            Setting {
+                title: @tr("Keep playing when closed");
+                text: @tr("Neverhush then stays as an icon next to the clock.");
+                Switch {
+                    on: View.close-to-tray;
+                    label: @tr("Keep playing when closed");
+                    toggled(on) => { Do.set-close-to-tray(on); }
+                }
+            }
+        }
+        Section {
+            title: @tr("About Neverhush");
+            Setting {
+                title: @tr("Something not working?");
+                text: @tr("Copies the version, player status and last crash. Your songs, account and keys are not included.");
+                TextButton {
+                    text: @tr("Copy report");
+                    clicked => { Do.make-report(); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 24px;
+                Logo { }
+                Text {
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                    text: @tr("Version {}. Playback by Spotify Soloist. Neverhush is a private project and not affiliated with Spotify.", View.version);
+                    color: Theme.soft;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+                // Required by Slint's license as long as the program is distributed without a public website.
+                AboutSlint { width: 130px; }
+            }
+            // Slint only knows the clipboard through text fields.
+            TextInput {
+                height: 0px;
+                opacity: 0;
+                enabled: false;
+                text: View.report;
+                private property <string> latest: View.report;
+                changed latest => {
+                    self.select-all();
+                    self.copy();
+                }
+            }
+        }
+    }
+}

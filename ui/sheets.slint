@@ -1,0 +1,431 @@
+// What lays itself over the pages: song menu, playlist picker and device list.
+
+import { ListView } from "std-widgets.slint";
+import { View, Do, Theme, Motion, Page, Glass, Icon, IconButton, TextButton, Cover, Field, Tile, Output, MenuRow } from "base.slint";
+
+/// Denser than Glass, so the text underneath doesn't show through.
+component Panel inherits Glass {
+    background: Theme.raised;
+    // Clicks shouldn't fall through to the page behind.
+    TouchArea { }
+    @children
+}
+
+export component SongMenu inherits Rectangle {
+    private property <bool> episode: View.menu-song.uri.starts-with("spotify:episode:");
+    TouchArea {
+        clicked => { View.menu-open = false; }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) { View.menu-open = false; }
+        }
+    }
+    Panel {
+        x: min(max(View.menu-x, 10px), root.width - self.width - 10px);
+        y: min(View.menu-y, root.height - self.height - 116px);
+        width: 268px;
+        height: rows.preferred-height;
+        border-radius: 28px;
+        rows := VerticalLayout {
+            padding: 11px;
+            MenuRow {
+                icon: @image-url("icons/queue.svg");
+                text: @tr("Play next");
+                clicked => {
+                    View.menu-open = false;
+                    Do.add-to-queue(View.menu-song.uri, View.menu-song.title);
+                }
+            }
+            MenuRow {
+                icon: @image-url("icons/plus.svg");
+                text: @tr("Add to playlist");
+                clicked => {
+                    View.menu-open = false;
+                    View.sheet = "add";
+                    Do.open-add();
+                }
+            }
+            MenuRow {
+                icon: @image-url("icons/heart.svg");
+                text: root.episode ? @tr("Save episode") : @tr("Add to Liked Songs");
+                clicked => {
+                    View.menu-open = false;
+                    Do.like-song(View.menu-song.uri);
+                }
+            }
+            for person in root.episode ? [] : View.menu-people : MenuRow {
+                icon: @image-url("icons/person.svg");
+                text: @tr("Go to {}", person.name);
+                clicked => {
+                    View.menu-open = false;
+                    Do.open-person(person.uri, person.name);
+                }
+            }
+            if View.menu-song.album-uri != "" && View.menu-song.album-uri != View.list-uri : MenuRow {
+                icon: @image-url("icons/album.svg");
+                text: root.episode ? @tr("Go to podcast") : @tr("Go to album");
+                clicked => {
+                    View.menu-open = false;
+                    Do.open(View.menu-song.album-uri);
+                }
+            }
+            if View.page == Page.collection && View.list-editable : MenuRow {
+                icon: @image-url("icons/trash.svg");
+                text: @tr("Remove from this playlist");
+                clicked => {
+                    View.menu-open = false;
+                    Do.remove-song(View.menu-song.uri);
+                }
+            }
+        }
+    }
+}
+
+/// Sidebar menu: create new, sort playlists into folders, change folders.
+export component LibraryMenu inherits Rectangle {
+    function close() { View.lib-menu = ""; }
+    TouchArea {
+        clicked => { root.close(); }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) { root.close(); }
+        }
+    }
+    Panel {
+        x: min(max(View.lib-x, 10px), root.width - self.width - 10px);
+        y: min(View.lib-y, root.height - self.height - 116px);
+        width: 268px;
+        height: rows.preferred-height;
+        border-radius: 28px;
+        rows := VerticalLayout {
+            padding: 11px;
+            if View.lib-menu == "plus" : MenuRow {
+                icon: @image-url("icons/plus.svg");
+                text: @tr("New playlist");
+                clicked => {
+                    root.close();
+                    View.sheet = "new";
+                }
+            }
+            for folder in View.lib-menu == "list" ? View.folders : [] : MenuRow {
+                icon: @image-url("icons/folder.svg");
+                text: folder.name;
+                checked: folder.current;
+                clicked => {
+                    root.close();
+                    Do.put-in-folder(folder.id);
+                }
+            }
+            if View.lib-menu != "folder" : MenuRow {
+                icon: View.lib-menu == "plus" ? @image-url("icons/folder.svg") : @image-url("icons/plus.svg");
+                text: View.lib-menu == "plus" ? @tr("New folder") : @tr("Into a new folder");
+                clicked => {
+                    root.close();
+                    View.sheet = "folder";
+                }
+            }
+            if View.lib-menu == "folder" : MenuRow {
+                icon: @image-url("icons/pen.svg");
+                text: @tr("Rename");
+                clicked => {
+                    root.close();
+                    View.sheet = "rename-folder";
+                }
+            }
+            if View.lib-menu == "folder" : MenuRow {
+                icon: @image-url("icons/trash.svg");
+                text: @tr("Remove folder");
+                clicked => {
+                    root.close();
+                    Do.remove-folder();
+                }
+            }
+        }
+    }
+}
+
+/// Asks for a folder's name.
+component FolderSheet inherits Panel {
+    private property <bool> rename: View.sheet == "rename-folder";
+    width: 440px;
+    height: inner.preferred-height;
+    inner := VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+        Text {
+            text: root.rename ? @tr("Rename folder") : @tr("New folder");
+            color: Theme.glow;
+            font-family: Theme.display;
+            font-size: 22px;
+        }
+        Text {
+            text: @tr("Folders only exist here in Neverhush, nothing changes in Spotify.");
+            color: Theme.soft;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            name := Field {
+                horizontal-stretch: 1;
+                placeholder: @tr("Folder name");
+                accepted => { Do.save-folder(self.text); }
+                init => {
+                    if (root.rename) { self.text = View.lib-title; }
+                    self.grab();
+                }
+            }
+            TextButton {
+                text: root.rename ? @tr("Rename") : @tr("Create");
+                primary: name.text != "";
+                enabled: name.text != "";
+                clicked => { Do.save-folder(name.text); }
+            }
+        }
+    }
+}
+
+component SleepSheet inherits Panel {
+    width: 290px;
+    height: rows.preferred-height;
+    rows := VerticalLayout {
+        padding: 13px;
+        Text {
+            height: 40px;
+            text: "  " + @tr("Sleep timer");
+            color: Theme.glow;
+            font-family: Theme.display;
+            font-size: 19px;
+            vertical-alignment: center;
+        }
+        for minutes in [15, 30, 45, 60, 90] : MenuRow {
+            icon: @image-url("icons/clock.svg");
+            text: @tr("{} minutes", minutes);
+            checked: View.sleep-mode == minutes;
+            clicked => { Do.set-sleep(minutes); }
+        }
+        MenuRow {
+            icon: @image-url("icons/note.svg");
+            text: @tr("Until this song ends");
+            checked: View.sleep-mode == -1;
+            clicked => { Do.set-sleep(-1); }
+        }
+        if View.sleep-mode != 0 : MenuRow {
+            icon: @image-url("icons/close.svg");
+            text: @tr("Turn off");
+            clicked => { Do.set-sleep(0); }
+        }
+        HorizontalLayout {
+            padding: 12px;
+            Text {
+                text: @tr("The music slowly gets quieter and then stays off, even with Permaplay.");
+                color: Theme.soft;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+component ListRow inherits Rectangle {
+    in property <Tile> tile;
+    in property <bool> checked;
+    callback clicked();
+    height: 56px;
+    border-radius: 21px;
+    background: touch.has-hover ? #ffffff1f : transparent;
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    accessible-label: root.tile.title;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Cover {
+        x: 8px;
+        source: root.tile.cover;
+        size: 44px;
+    }
+    VerticalLayout {
+        x: 64px;
+        width: parent.width - (root.checked ? 110px : 76px);
+        alignment: center;
+        spacing: 1px;
+        Text {
+            text: root.tile.title;
+            color: Theme.ink;
+            font-size: 15px;
+            font-weight: 600;
+            overflow: elide;
+        }
+        if root.tile.subtitle != "" : Text {
+            text: root.tile.subtitle;
+            color: Theme.soft;
+            font-size: 13px;
+            overflow: elide;
+        }
+    }
+    if root.checked : Icon {
+        x: parent.width - 34px;
+        source: @image-url("icons/check.svg");
+        size: 20px;
+        tint: Theme.glow;
+    }
+}
+
+/// Pick or create a playlist. If the permission for this is missing, this shows how to get it.
+component PlaylistSheet inherits Panel {
+    private property <bool> allowed: View.can-edit && View.sheet != "login";
+    /// Opened from the heart: Liked Songs is also offered.
+    private property <bool> heart: View.sheet == "heart";
+    private property <bool> pick: root.allowed && (View.sheet == "add" || root.heart);
+    in property <length> room: 600px;
+    width: root.heart ? 390px : 440px;
+    height: root.pick ? min(root.room, (root.heart ? 296px : 224px) + max(1, View.own-lists.length) * 56px) : inner.preferred-height;
+    inner := VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                Text {
+                    text: root.heart ? @tr("Save to") : !root.allowed ? @tr("Sign in again once") : root.pick ? @tr("Add to playlist") : @tr("New playlist");
+                    color: Theme.glow;
+                    font-family: Theme.display;
+                    font-size: 22px;
+                    wrap: word-wrap;
+                }
+                if root.pick || root.heart : Text {
+                    text: View.menu-song.title;
+                    color: Theme.soft;
+                    font-size: 14px;
+                    overflow: elide;
+                }
+            }
+            VerticalLayout {
+                alignment: start;
+                IconButton {
+                    icon: @image-url("icons/close.svg");
+                    icon-size: 16px;
+                    label: @tr("Close");
+                    clicked => { View.sheet = ""; }
+                }
+            }
+        }
+        if root.heart : ListRow {
+            tile: {
+                title: View.episode ? @tr("Saved episodes") : @tr("Liked Songs"),
+                subtitle: View.sheet-liked ? @tr("Already in there, click to remove") : "",
+                cover: @image-url("icons/likes.svg"),
+            };
+            checked: View.sheet-liked;
+            clicked => { Do.toggle-like(); }
+        }
+        if !root.allowed : Text {
+            text: @tr("Neverhush needs your permission again before it can change your playlists. Spotify's sign-in page will open briefly in your browser.");
+            color: Theme.soft;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        if !root.allowed : HorizontalLayout {
+            alignment: end;
+            TextButton {
+                text: View.connecting ? @tr("Waiting for the browser") : @tr("Sign in again");
+                primary: true;
+                enabled: !View.connecting;
+                clicked => { Do.relogin(); }
+            }
+        }
+        if root.allowed : HorizontalLayout {
+            spacing: 10px;
+            name := Field {
+                horizontal-stretch: 1;
+                placeholder: root.pick ? @tr("New playlist") : @tr("Playlist name");
+                accepted => { Do.create-playlist(self.text); }
+                init => { if (!root.pick) { self.grab(); } }
+            }
+            TextButton {
+                text: @tr("Create");
+                primary: name.text != "";
+                enabled: name.text != "";
+                clicked => { Do.create-playlist(name.text); }
+            }
+        }
+        if root.pick : Rectangle {
+            vertical-stretch: 1;
+            if View.own-lists.length == 0 : Text {
+                y: 8px;
+                width: 100%;
+                text: @tr("You don't have a playlist of your own yet. Enter a name above and the song goes straight in.");
+                color: Theme.soft;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
+            lists := ListView {
+                horizontal-scrollbar-policy: always-off;
+                for tile in View.own-lists : ListRow {
+                    width: lists.visible-width;
+                    tile: tile;
+                    checked: tile.current;
+                    clicked => { Do.add-to-playlist(tile.uri); }
+                }
+            }
+        }
+    }
+}
+
+component DeviceSheet inherits Panel {
+    width: 330px;
+    height: rows.preferred-height;
+    rows := VerticalLayout {
+        padding: 13px;
+        Text {
+            height: 40px;
+            text: "  " + @tr("Where should the music play?");
+            color: Theme.glow;
+            font-family: Theme.display;
+            font-size: 19px;
+            vertical-alignment: center;
+        }
+        for device in View.devices : MenuRow {
+            icon: device.kind == "computer" ? @image-url("icons/computer.svg") : device.kind == "smartphone" || device.kind == "tablet" ? @image-url("icons/phone.svg") : @image-url("icons/speaker.svg");
+            text: device.name;
+            checked: device.current;
+            clicked => { Do.use-device(device.id); }
+        }
+        if View.devices.length <= 1 : HorizontalLayout {
+            padding: 12px;
+            Text {
+                text: View.devices-loading ? @tr("Looking for devices") : @tr("Open Spotify on your phone or a speaker and the device shows up here.");
+                color: Theme.soft;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+export component Sheets inherits Rectangle {
+    background: View.sheet == "devices" || View.sheet == "sleep" || View.sheet == "heart" ? transparent : #00000080;
+    TouchArea {
+        clicked => { View.sheet = ""; }
+    }
+    if View.sheet == "devices" : DeviceSheet {
+        x: parent.width - self.width - 26px;
+        y: parent.height - self.height - 118px;
+    }
+    if View.sheet == "sleep" : SleepSheet {
+        x: parent.width - self.width - 26px;
+        y: 72px;
+    }
+    if View.sheet == "folder" || View.sheet == "rename-folder" : FolderSheet {
+        y: (parent.height - self.height) / 2 - 30px;
+    }
+    if View.sheet == "add" || View.sheet == "new" || View.sheet == "login" || View.sheet == "heart" : PlaylistSheet {
+        // Opened from the heart, the dialog sits directly above it.
+        x: View.sheet == "heart" ? 26px : (parent.width - self.width) / 2;
+        y: View.sheet == "heart" ? parent.height - self.height - 118px : (parent.height - self.height) / 2 - 30px;
+        room: min(600px, parent.height - 132px);
+    }
+}

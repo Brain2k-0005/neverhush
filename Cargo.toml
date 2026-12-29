@@ -1,0 +1,81 @@
+[package]
+name = "neverhush"
+version = "0.2.0"
+edition = "2024"
+description = "Lightweight music player with Permaplay, plays through Spotify Soloist"
+repository = "https://github.com/Brain2k-0005/neverhush"
+homepage = "https://neverhush.com"
+publish = false
+
+[dependencies]
+slint = { version = "1.19.1", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-software", "accessibility", "system-tray", "raw-window-handle-06"] }
+raw-window-handle = "0.6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+ureq = { version = "3.6", features = ["json"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.9"
+
+[target.'cfg(unix)'.dependencies]
+# Only this way does Slint reveal the size of the screen.
+slint = { version = "1.19.1", default-features = false, features = ["unstable-winit-030"] }
+global-hotkey = "0.7"
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+zip = { version = "8", default-features = false, features = ["deflate"] }
+windows = { version = "0.101", features = [
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+slint-build = "1.19.1"
+winresource = "0.1"
+
+[features]
+# Sample data and screenshots for checking the interface
+demo = []
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# For trying things out: almost as fast as release, but builds much quicker
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = false
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2

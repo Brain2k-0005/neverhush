@@ -1,0 +1,1402 @@
+// Colors, shared components and the interface to Rust.
+//
+// Dark gradient in the color of the cover, dark glass, plus thick rounded lettering as in the wordmark.
+
+import "fonts/BagelFatOne-Latin.ttf";
+
+export struct Song {
+    uri: string,
+    title: string,
+    artist: string,
+    /// Profile of the first artist, empty for podcast episodes
+    artist-uri: string,
+    album: string,
+    album-uri: string,
+    time: string,
+    cover-url: string,
+    cover: image,
+    current: bool,
+    /// Mixed in by Smart Shuffle
+    suggested: bool,
+    explicit: bool,
+}
+
+export struct Person {
+    uri: string,
+    name: string,
+}
+
+export struct Tile {
+    uri: string,
+    title: string,
+    subtitle: string,
+    cover-url: string,
+    cover: image,
+    current: bool,
+    /// Own folder instead of a playlist
+    folder: bool,
+    /// Is the folder expanded?
+    open: bool,
+    /// Shown indented inside a folder
+    inset: bool,
+}
+
+/// Keyboard shortcut in the settings
+export struct Hotkey {
+    name: string,
+    /// For example "Ctrl + Alt + →", empty if none is chosen
+    keys: string,
+    /// Is another program already using the same keys?
+    taken: bool,
+}
+
+/// Artist in the recap
+export struct Bar {
+    name: string,
+    uri: string,
+    text: string,
+    /// 0 to 1, the most played has 1
+    share: float,
+}
+
+/// Device for playback or audio.
+export struct Output {
+    id: string,
+    name: string,
+    /// computer, smartphone, tablet or speaker
+    kind: string,
+    current: bool,
+}
+
+export struct Shelf {
+    title: string,
+    tiles: [Tile],
+}
+
+export struct SoundApp {
+    name: string,
+    label: string,
+    /// Does the music make way for this program?
+    yields: bool,
+    audible: bool,
+}
+
+export enum Page { start, collection, search, settings, profile, recap }
+
+/// State that Rust sets.
+export global View {
+    in-out property <Page> page: Page.start;
+    in property <bool> can-go-back;
+    in-out property <bool> full;
+    /// True fullscreen: only the cover, everything else appears only on mouse movement.
+    in property <bool> cinema;
+    /// The window is small and always stays on top.
+    in property <bool> mini;
+    /// Color of everything that stands out.
+    in property <color> accent: #cbb2f9;
+    in property <bool> accent-is-dark;
+    /// Fewer animations
+    in property <image> backdrop-a;
+    in property <image> backdrop-b;
+    in property <bool> backdrop-flip;
+    in property <bool> calm;
+    /// The intro lies on top of the app.
+    in-out property <bool> intro;
+    /// Seconds since it started.
+    in property <float> intro-time;
+    /// While the intro covers everything, Slint doesn't even draw the UI underneath.
+    out property <bool> intro-covers: root.intro && root.intro-time < 2.6;
+    in property <bool> offline;
+    /// What is currently missing. Without internet, everything else is secondary.
+    out property <string> notice: root.offline ? @tr("No internet. Neverhush only works with a connection.") : root.trouble;
+    /// cover, standard or own
+    in property <string> look: "cover";
+    in property <color> own-colour;
+    /// Edge length of the large cover, so Rust can render it at exactly the right size.
+    in-out property <length> art: 480px;
+    in property <int> beat;
+    in property <string> greeting: "Hallo";
+
+    in property <string> title;
+    in property <string> artist;
+    in property <string> artist-uri;
+    in property <string> track-uri;
+    in property <image> cover;
+    in property <image> cover-large;
+    in property <bool> playing;
+    in property <bool> liked;
+    in property <bool> can-like;
+    /// Is the current song in one of your own playlists?
+    in property <bool> in-playlist;
+    in property <float> progress;
+    in property <string> time-now: "0:00";
+    in property <string> time-total: "0:00";
+    in property <float> volume;
+    in property <bool> shuffle;
+    in property <bool> smart;
+    /// Is the current song a suggestion?
+    in property <bool> suggested;
+    in property <string> repeat;
+
+    /// Address of the playlist or list currently being played from.
+    in property <string> context;
+    /// Is a podcast episode playing?
+    in property <bool> episode;
+    /// Name of the other device being controlled from here.
+    in property <string> away;
+    in property <[Output]> devices;
+    in property <bool> devices-loading;
+    in property <[Output]> outputs;
+    in property <string> loudness;
+    in property <bool> exclusive;
+    /// Audio quality in words, empty if unknown
+    in property <string> quality;
+    in property <bool> explicit;
+
+    /// Time remaining such as "24 min", empty if the sleep timer is off
+    in property <string> sleep-text;
+    /// Chosen minutes, -1 until the end of the song, 0 off
+    in property <int> sleep-mode;
+
+    in property <bool> hotkeys-on;
+    /// Under Wayland there are no keys for every program.
+    in property <bool> hotkeys-possible: true;
+    in property <string> version;
+    /// Does the system check Soloist's signature?
+    in property <bool> player-signed: true;
+    /// Report for the clipboard
+    in property <string> report;
+    in property <[Hotkey]> hotkeys;
+    /// Number of the shortcut currently being reassigned, otherwise -1
+    in property <int> recording: -1;
+
+    /// Sidebar menu: plus, list, folder or empty
+    in-out property <string> lib-menu;
+    in-out property <string> lib-uri;
+    in-out property <string> lib-title;
+    in-out property <length> lib-x;
+    in-out property <length> lib-y;
+    /// Folders to choose from, `current` is the present one
+    in property <[Output]> folders;
+
+    in property <int> recap-days: 28;
+    in property <string> recap-note;
+    in property <[Bar]> recap-artists;
+    in property <[Song]> recap-songs;
+
+    /// add, new, login, devices, sleep, folder, rename-folder or empty
+    in-out property <string> sheet;
+    /// Is the song in the open save dialog already in Liked Songs?
+    in property <bool> sheet-liked;
+    in-out property <bool> menu-open;
+    in-out property <length> menu-x;
+    in-out property <length> menu-y;
+    in-out property <Song> menu-song;
+    /// Artists of the song in the menu
+    in property <[Person]> menu-people;
+    in property <[Tile]> own-lists;
+    /// Is Neverhush allowed to change playlists?
+    in property <bool> can-edit;
+
+    in property <bool> permaplay;
+    in property <string> permaplay-hint;
+    /// Quiet time after a manual pause in minutes, 0 waits for Play
+    in property <int> hold-minutes;
+
+    in property <[Tile]> library;
+    in property <string> library-hint;
+    /// 0 playlists, 1 albums, 2 podcasts
+    in property <int> library-kind;
+    in property <[Tile]> quick;
+    in property <[Shelf]> shelves;
+    in property <[Song]> queue;
+    in property <[Song]> up-next;
+
+    in property <string> list-uri;
+    in property <string> list-title;
+    in property <string> list-subtitle;
+    /// Who the list is by
+    in property <string> list-by;
+    in property <string> list-by-uri;
+
+    // Profile of an artist or user
+    in property <string> profile-uri;
+    in property <string> profile-title;
+    in property <string> profile-letter;
+    in property <string> profile-note;
+    in property <image> profile-image;
+    in property <image> profile-image-small;
+    in property <bool> profile-artist;
+    in property <bool> profile-playing;
+    in property <bool> profile-empty;
+    in property <[Song]> profile-songs;
+    in property <[Shelf]> profile-shelves;
+
+    in property <image> list-cover;
+    in property <image> list-cover-small;
+    in-out property <string> list-filter;
+    in property <int> list-sort;
+    in property <bool> list-reverse;
+    in-out property <int> grab-filter;
+    in property <[Song]> songs;
+    in property <bool> list-playing;
+    in property <bool> list-podcast;
+    in property <bool> list-editable;
+    in property <bool> list-can-save;
+    in property <bool> list-saved;
+    in property <bool> loading;
+    in property <string> empty-hint;
+
+    in-out property <string> query;
+    in property <[Song]> found-songs;
+    in property <[Shelf]> found-shelves;
+    in property <int> found-kind;
+    in property <string> found-title;
+
+    in property <bool> connected;
+    in property <bool> connecting;
+    in property <string> account;
+    in property <string> redirect;
+    in-out property <string> client-id;
+    in property <bool> close-to-tray;
+    in property <[SoundApp]> sound-apps;
+
+    in property <string> trouble;
+    /// missing, loading, failed, key, starting, pair or ready
+    in property <string> player: "starting";
+    in property <int> player-percent;
+    /// Step of the setup wizard, -1 means closed.
+    in property <int> wizard: -1;
+    in property <string> toast;
+    /// Code such as "de"
+    in property <string> language;
+    in property <bool> disco;
+}
+
+/// Everything the UI can trigger.
+export global Do {
+    callback toggle-play();
+    callback next();
+    callback previous();
+    callback seek(float);
+    callback skip-by(int);
+    callback set-volume(float);
+    callback toggle-mute();
+    callback toggle-shuffle();
+    callback cycle-repeat();
+    callback toggle-permaplay();
+    callback toggle-like();
+    callback open-heart();
+    callback open-add();
+    callback go(Page);
+    callback back();
+    /// Address and name of an artist or user
+    callback open-person(string, string);
+    callback open-me();
+    callback menu-opened(string);
+    callback open(string);
+    callback play(string);
+    callback play-song(string);
+    callback play-queued(int);
+    callback add-to-queue(string, string);
+    callback search(string);
+    callback connect(string);
+    callback cancel-connect();
+    callback disconnect();
+    callback open-portal();
+    callback copied();
+    callback set-close-to-tray(bool);
+    callback set-yields(string, bool);
+    callback egg(string);
+    callback filter(string);
+    callback sort(int);
+    callback filter-library(string);
+    callback show-kind(int);
+    callback show-library(int);
+    callback toggle-save();
+    callback like-song(string);
+    callback add-to-playlist(string);
+    callback create-playlist(string);
+    callback remove-song(string);
+    callback relogin();
+    callback load-devices();
+    callback use-device(string);
+    callback set-output(string);
+    callback set-loudness(string);
+    callback set-exclusive(bool);
+    callback set-hold(int);
+    callback set-look(string);
+    callback set-colour(color);
+    callback set-hex(string);
+    callback set-calm(bool);
+    callback art-changed();
+    callback open-wizard(int);
+    callback set-language(string);
+    callback finish();
+    callback open-key-portal();
+    callback install-player();
+    callback save-key(string);
+    callback minimize();
+    callback toggle-maximize();
+    callback set-cinema(bool);
+    callback close();
+    callback set-mini(bool);
+    callback make-report();
+    callback quick-like();
+    callback set-sleep(int);
+    callback set-hotkeys-on(bool);
+    callback record-hotkey(int);
+    /// Character, Ctrl, Alt, Shift
+    callback press-hotkey(string, bool, bool, bool);
+    callback toggle-folder(string);
+    callback library-menu(string);
+    callback put-in-folder(string);
+    callback save-folder(string);
+    callback remove-folder();
+    /// Old position and the gap the song should go into
+    callback move-song(int, int);
+    callback show-recap(int);
+    callback clear-recap();
+}
+
+export global Theme {
+    out property <string> display: "Bagel Fat One";
+    /// Glass over the background
+    out property <color> glass: #0c0a1480;
+    /// Menus and dialogs that nothing should shine through
+    out property <color> raised: #1b1826;
+    out property <color> ink: #ffffff;
+    out property <color> soft: #ffffffad;
+    out property <color> faint: #ffffff1a;
+    out property <color> hover: #ffffff30;
+    out property <duration> quick: View.calm ? 0ms : 180ms;
+    /// Text on buttons in the accent color
+    out property <color> on-accent: View.accent-is-dark ? #ffffff : #0b0a10;
+    /// The color for text and icons on the background, dark colors are lightened for this.
+    out property <color> glow: View.accent-is-dark ? View.accent.mix(#ffffff, 0.45) : View.accent;
+    out property <color> on-accent-soft: root.on-accent.with-alpha(0.72);
+}
+
+export global Motion {
+    public pure function time(t: duration) -> duration {
+        return View.calm ? 0ms : t;
+    }
+    out property <easing> glide: cubic-bezier(0.2, 0.8, 0.2, 1);
+    out property <easing> spring: cubic-bezier(0.2, 1.4, 0.4, 1);
+    /// Springs out: 0 at the start and end, in between first above, then below.
+    public pure function wobble(t: float) -> float {
+        return t <= 0 || t >= 1 ? 0 : sin(t * 900deg) * (1 - t) * (1 - t);
+    }
+    public pure function ease-out(t: float) -> float {
+        return 1 - (1 - t) * (1 - t) * (1 - t);
+    }
+}
+
+/// Color gradient that ends at the accent color. Gray covers get gold as the target.
+export global Spectrum {
+    private property <bool> grey: View.accent.to-hsv().saturation < 0.12;
+    private property <float> hue: root.grey ? 43 : View.accent.to-hsv().hue;
+    private property <float> saturation: max(0.55, View.accent.to-hsv().saturation);
+    // From blue and purple it goes via pink to gold, otherwise in the other direction.
+    private property <float> spread: root.hue > 200 && root.hue < 320 ? 140 : -58;
+    public pure function at(place: float) -> color {
+        return hsv(mod(root.hue + 360 + root.spread * (1 - place), 360), root.saturation, 1);
+    }
+}
+
+/// Dark glass with a highlight edge at the top.
+export component Glass inherits Rectangle {
+    background: Theme.glass;
+    border-radius: 30px;
+    border-width: 1px;
+    border-color: #ffffff26;
+    Rectangle {
+        x: root.border-radius;
+        y: 0;
+        width: root.width - 2 * root.border-radius;
+        height: 1px;
+        background: @linear-gradient(90deg, #ffffff00 0%, #ffffff70 22%, #ffffff30 60%, #ffffff00 100%);
+    }
+}
+
+export component Icon inherits Image {
+    in property <length> size: 20px;
+    in property <brush> tint: Theme.ink;
+    width: size;
+    height: size;
+    colorize: tint;
+    image-fit: contain;
+}
+
+/// Round icon button without its own surface, which only appears on hover.
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <length> icon-size: 20px;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    in property <bool> filled;
+    in property <color> hover-color: Theme.hover;
+    out property <bool> has-hover: touch.has-hover;
+    callback clicked();
+    width: 36px;
+    height: 36px;
+    border-radius: self.height / 2;
+    background: touch.has-hover && root.enabled ? root.hover-color : root.filled ? Theme.faint : transparent;
+    animate background { duration: Theme.quick; }
+    opacity: root.enabled ? 1 : 0.35;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+
+    picture := Icon {
+        source: root.icon;
+        size: root.icon-size * (touch.pressed ? 0.88 : 1);
+        tint: root.active ? Theme.glow : touch.has-hover ? Theme.ink : #ffffffd8;
+        animate size { duration: Motion.time(120ms); easing: ease-out; }
+        animate tint { duration: Theme.quick; }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Button with levels for shuffle and repeat. "On" is a filled circle, because with gray covers the accent color is
+/// almost white and as an icon color indistinguishable from "off".
+/// Every motion hangs on a progress from 0 to 1, after that everything stands still and costs nothing.
+export component ModeButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <length> icon-size: 20px;
+    /// 0 off, 1 on, 2 this song only or Smart Shuffle
+    in property <int> stage;
+    /// Shuffle instead of repeat
+    in property <bool> crossing;
+    callback clicked();
+    private property <float> fill: 0;
+    /// Progress for level 1, level 2 and off
+    private property <float> lap: 0;
+    private property <float> hit: 0;
+    private property <float> gone: 1;
+    private property <bool> lapping: root.lap > 0 && root.lap < 1;
+    private property <bool> hitting: root.hit > 0 && root.hit < 1;
+    private property <bool> leaving: root.gone > 0 && root.gone < 1;
+    /// The badge drops down in the first third and then slams in.
+    private property <float> fall: min(1, root.hit / 0.3);
+    private property <float> after: max(0, (root.hit - 0.3) / 0.7);
+    private property <float> wave: root.lapping ? root.lap : root.hitting ? root.after : 0;
+    private property <float> bounce: root.lapping ? 0.45 * Motion.wobble(root.lap) : root.hitting ? -0.3 * Motion.wobble(root.after) : 0;
+    private property <length> disc: 34px * max(0, root.fill + root.bounce * 0.45);
+    width: 36px;
+    height: 36px;
+    border-radius: 18px;
+    background: touch.has-hover && root.stage == 0 ? Theme.hover : transparent;
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.stage > 0;
+    accessible-action-default => { root.clicked(); }
+
+    states [
+        all when root.stage == 1 : {
+            fill: 1;
+            lap: 1;
+            gone: 0;
+            in {
+                animate fill { duration: Motion.time(380ms); easing: Motion.spring; }
+                animate lap { duration: Motion.time(1300ms); }
+            }
+            out {
+                animate gone { duration: Motion.time(620ms); }
+            }
+        }
+        one when root.stage == 2 : {
+            fill: 1;
+            hit: 1;
+            gone: 0;
+            in {
+                animate fill { duration: Motion.time(380ms); easing: Motion.spring; }
+                animate hit { duration: Motion.time(1100ms); }
+            }
+            out {
+                animate gone { duration: Motion.time(620ms); }
+            }
+        }
+    ]
+
+    // Two shockwaves, the second a little later
+    for late in root.wave > 0 ? [0, 0.22] : [] : Rectangle {
+        private property <float> t: ((root.wave - late) / 0.6).clamp(0, 1);
+        width: 34px + 30px * Motion.ease-out(self.t);
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 2.5px * (1 - self.t);
+        border-color: Spectrum.at(1 - late * 3).with-alpha(self.t > 0 ? 0.9 * (1 - self.t) : 0);
+    }
+
+    Rectangle {
+        width: root.disc;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: View.accent;
+    }
+
+    Icon {
+        // For repeat, the icon spins like a coin.
+        private property <float> turn: root.lapping && !root.crossing ? abs(cos(720deg * Motion.ease-out(root.lap))) : 1;
+        size: root.icon-size * (touch.pressed ? 0.8 : 1) * (1 + root.bounce);
+        width: max(1px, self.size * self.turn);
+        image-fit: ImageFit.fill;
+        source: root.icon;
+        tint: root.stage > 0 ? Theme.on-accent : touch.has-hover ? Theme.ink : #ffffffc8;
+        animate tint { duration: Theme.quick; }
+    }
+
+    // Repeat: a comet with a tail circles the button twice.
+    for i in root.lapping && !root.crossing ? 20 : 0 : Rectangle {
+        private property <angle> at: 720deg * Motion.ease-out(root.lap) - 90deg - i * 8deg * min(1, (1 - root.lap) * 2);
+        width: 6px - i * 0.22px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Spectrum.at(1 - i / 20).with-alpha((1 - i / 20) * min(1, (1 - root.lap) * 4));
+        x: root.width / 2 - self.width / 2 + cos(self.at) * 22px;
+        y: root.height / 2 - self.height / 2 + sin(self.at) * 22px;
+    }
+
+    // Shuffle: two comets intertwine across the button.
+    for i in root.lapping && root.crossing ? 28 : 0 : Rectangle {
+        private property <int> lane: mod(i, 2);
+        private property <int> back: floor(i / 2);
+        private property <float> t: ((root.lap - self.back * 0.018) / 0.75).clamp(0, 1);
+        width: 6px - self.back * 0.3px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Spectrum.at(self.lane == 0 ? 1 : 0.35).with-alpha((1 - self.back / 14) * min(1, 5 * self.t * (1 - self.t)));
+        x: root.width / 2 - self.width / 2 - 38px + 76px * self.t;
+        y: root.height / 2 - self.height / 2 + (self.lane == 0 ? 1 : -1) * 17px * cos(self.t * 540deg);
+    }
+
+    // Level 2: sparks fly on impact, small stars for Smart Shuffle.
+    for i in root.hitting && root.after > 0 ? 14 : 0 : Rectangle {
+        private property <angle> to: i * 137.5deg;
+        private property <float> far: 20 + 5 * mod(i, 3);
+        private property <length> reach: 1px * (12 + self.far * Motion.ease-out(root.after));
+        private property <color> hue: Spectrum.at(mod(i, 5) / 4).with-alpha(min(1, 2 * (1 - root.after)));
+        width: (root.crossing ? 11px : 5px) * (1 - 0.6 * root.after) * (mod(i, 2) == 0 ? 1 : 0.7);
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.crossing ? transparent : self.hue;
+        x: root.width / 2 - self.width / 2 + cos(self.to) * self.reach;
+        y: root.height / 2 - self.height / 2 + sin(self.to) * self.reach;
+        if root.crossing : Icon {
+            source: @image-url("icons/sparkle.svg");
+            size: parent.width;
+            tint: parent.hue;
+        }
+    }
+    if root.stage == 2 : Rectangle {
+        private property <float> size: 1 + 1.6 * (1 - root.fall) * (1 - root.fall) + 0.5 * Motion.wobble(root.after);
+        x: 28px - self.width / 2;
+        y: 8px - self.height / 2 - 14px * (1 - root.fall) * (1 - root.fall);
+        width: 16px * self.size;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.on-accent;
+        border-width: 1.5px;
+        border-color: View.accent;
+        opacity: min(1, root.fall * 2);
+        if root.crossing : Icon {
+            source: @image-url("icons/sparkle.svg");
+            size: 11px * parent.size;
+            tint: Theme.glow;
+        }
+        if !root.crossing : Text {
+            text: "1";
+            color: Theme.glow;
+            font-size: 10px * parent.size;
+            font-weight: 800;
+        }
+    }
+
+    // Off: the circle breaks into dots that fall down.
+    for i in root.leaving ? 12 : 0 : Rectangle {
+        private property <angle> to: i * 30deg;
+        width: 6px * (1 - root.gone);
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Spectrum.at(mod(i, 5) / 4).with-alpha(1 - root.gone);
+        x: root.width / 2 - self.width / 2 + cos(self.to) * (14px + 14px * root.gone);
+        y: root.height / 2 - self.height / 2 + sin(self.to) * (14px + 10px * root.gone) + 22px * root.gone * root.gone;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Round play button, grows on hover.
+export component RoundPlay inherits Rectangle {
+    in property <bool> playing;
+    in property <length> size: 48px;
+    callback clicked();
+    private property <float> grown: touch.pressed ? 0.9 : touch.has-hover ? 1.1 : 1;
+    animate grown { duration: Motion.time(260ms); easing: Motion.spring; }
+    width: size;
+    height: size;
+    accessible-role: button;
+    accessible-label: root.playing ? @tr("Pause") : @tr("Play");
+    accessible-action-default => { root.clicked(); }
+
+    Rectangle {
+        width: root.size * root.grown;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: View.accent;
+    }
+    Icon {
+        source: root.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+        size: root.size * 0.5;
+        tint: Theme.on-accent;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Slider for progress and volume.
+export component Slider inherits Rectangle {
+    in property <float> value;
+    in property <string> label;
+    /// Reports already while dragging (volume) instead of only on release (seeking in the song).
+    in property <bool> live;
+    /// Shows colored strokes like a music code instead of a line.
+    in property <bool> code;
+    callback changed(float);
+    private property <float> drag;
+    private property <bool> dragging;
+    private property <float> shown: root.dragging ? root.drag : root.value;
+    height: root.code ? 30px : 18px;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: round(root.shown * 100) + " %";
+
+    if !root.code : Rectangle {
+        height: 8px;
+        width: 100%;
+        border-radius: 4px;
+        background: #ffffff2e;
+        Rectangle {
+            x: 0;
+            width: parent.width * root.shown.clamp(0, 1);
+            border-radius: 4px;
+            background: Theme.glow;
+        }
+    }
+
+    if !root.code : Rectangle {
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: Theme.glow;
+        x: root.width * root.shown.clamp(0, 1) - 9px;
+        opacity: touch.has-hover || root.dragging ? 1 : 0;
+        animate opacity { duration: Theme.quick; }
+    }
+
+    private property <[float]> heights: [0.3, 0.55, 0.4, 0.8, 0.6, 1, 0.45, 0.7, 0.35, 0.9, 0.65, 0.5, 0.85, 0.4, 0.75, 1, 0.55, 0.3, 0.7, 0.95, 0.5, 0.8, 0.4, 0.6];
+    private property <int> count: floor((root.width + 2px) / 6px);
+    for i in root.code ? root.count : 0 : Rectangle {
+        private property <float> on: (root.shown * root.count - i).clamp(0, 1);
+        // Under the mouse cursor, the strokes bulge upwards.
+        private property <float> near: touch.has-hover || root.dragging ? max(0, 1 - abs((touch.mouse-x - self.x) / 18px)) : 0;
+        x: i * 6px;
+        width: 4px;
+        height: max(5px, (26px * root.heights[mod(i, root.heights.length)] + 9px * self.near) * (0.5 + 0.5 * self.on));
+        border-radius: 2px;
+        background: #ffffff38.mix(Spectrum.at(min(1, i / max(1, root.shown * root.count - 1))), 1 - self.on);
+        animate height { duration: Motion.time(320ms); easing: Motion.spring; }
+        animate background { duration: Theme.quick; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        function at() -> float {
+            return (self.mouse-x / self.width).clamp(0, 1);
+        }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                root.drag = self.at();
+                root.dragging = true;
+                if (root.live) { root.changed(root.drag); }
+            } else if (root.dragging && (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel)) {
+                if (e.kind == PointerEventKind.up) { root.changed(root.drag); }
+                root.dragging = false;
+            }
+        }
+        moved => {
+            if (root.dragging) {
+                root.drag = self.at();
+                if (root.live) { root.changed(root.drag); }
+            }
+        }
+    }
+}
+
+/// Three dancing bars next to whatever is playing.
+export component Equalizer inherits Rectangle {
+    in property <color> tint: Theme.glow;
+    width: 16px;
+    height: 16px;
+    for speed[i] in [37, 53, 44] : Rectangle {
+        x: i * 6px;
+        y: parent.height - self.height;
+        width: 4px;
+        border-radius: 2px;
+        height: View.playing && View.calm ? 7px + mod(speed, 10) * 1px : View.playing ? 5px + 11px * abs(sin(mod(View.beat * speed + i * 60, 360) * 1deg)) : 5px;
+        background: root.tint;
+    }
+}
+
+export component Cover inherits Rectangle {
+    in property <image> source;
+    /// Opaque placeholder where the background is light
+    in property <bool> solid;
+    in property <length> size: 44px;
+    width: size;
+    height: size;
+    if root.source.width == 0 : Rectangle {
+        background: root.solid ? #242130 : #ffffff1a;
+        border-radius: root.size <= 80px ? root.size * 0.28 : root.size <= 250px ? root.size * 0.15 : root.size * 0.07;
+        Image {
+            width: 100%;
+            height: 100%;
+            source: @image-url("icons/note.svg");
+        }
+    }
+    if root.source.width > 0 : Image {
+        width: 100%;
+        height: 100%;
+        source: root.source;
+        image-fit: cover;
+    }
+}
+
+/// Cover that shows a play button on hover. `lit` is true while the row is hovered.
+export component PlayCover inherits Rectangle {
+    in property <Tile> tile;
+    in property <length> size: 44px;
+    in property <bool> lit;
+    out property <bool> has-hover: go.has-hover;
+    private property <bool> shown: root.lit || go.has-hover;
+    width: size;
+    height: size;
+    Cover {
+        source: root.tile.cover;
+        size: root.size;
+    }
+    Rectangle {
+        width: go.has-hover ? 34px : root.shown ? 30px : 22px;
+        height: self.width;
+        border-radius: self.width / 2;
+        animate width { duration: Motion.time(240ms); easing: Motion.spring; }
+        background: View.accent;
+        opacity: root.shown ? 1 : 0;
+        animate opacity { duration: Theme.quick; }
+        Icon {
+            source: root.tile.current && View.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+            size: 15px;
+            tint: Theme.on-accent;
+        }
+    }
+    go := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Do.play(root.tile.uri); }
+    }
+}
+
+/// Row in menus and device lists.
+export component MenuRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> checked;
+    callback clicked();
+    height: 44px;
+    border-radius: 18px;
+    background: touch.has-hover ? #ffffff1f : transparent;
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    Icon {
+        x: 12px;
+        source: root.icon;
+        size: 19px;
+        tint: root.checked ? Theme.glow : #ffffffd0;
+    }
+    Text {
+        x: 44px;
+        width: parent.width - 44px - (root.checked ? 40px : 12px);
+        text: root.text;
+        color: root.checked ? Theme.glow : Theme.ink;
+        font-size: 14px;
+        font-weight: 500;
+        overflow: elide;
+    }
+    if root.checked : Icon {
+        x: parent.width - 32px;
+        source: @image-url("icons/check.svg");
+        size: 18px;
+        tint: Theme.glow;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// On/off switch.
+export component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <string> label;
+    callback toggled(bool);
+    width: 54px;
+    height: 32px;
+    border-radius: 16px;
+    background: root.on ? View.accent : #ffffff2e;
+    animate background { duration: Motion.time(220ms); }
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checked: root.on;
+    accessible-action-default => { root.toggled(!root.on); }
+
+    Rectangle {
+        x: root.on ? parent.width - self.width - 4px : 4px;
+        width: 24px;
+        height: 24px;
+        border-radius: 12px;
+        background: root.on ? Theme.on-accent : Theme.ink;
+        animate x { duration: Motion.time(260ms); easing: Motion.spring; }
+        animate background { duration: Motion.time(220ms); }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.on); }
+    }
+}
+
+export component TextButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 44px;
+    min-width: words.preferred-width + 40px;
+    horizontal-stretch: 0;
+    border-radius: 22px;
+    background: root.primary ? (touch.has-hover ? View.accent.brighter(12%) : View.accent) : touch.has-hover ? Theme.hover : Theme.faint;
+    animate background { duration: Theme.quick; }
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+
+    words := Text {
+        text: root.text;
+        color: root.primary ? Theme.on-accent : Theme.ink;
+        font-family: Theme.display;
+        font-size: 16px;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Name that leads to the profile.
+export component PersonLink inherits Rectangle {
+    in property <string> uri;
+    in property <string> name;
+    /// What is shown, if it's more than the name.
+    in property <string> text: root.name;
+    in property <color> tint: Theme.soft;
+    in property <color> lit: Theme.ink;
+    in property <length> font-size: 13px;
+    in property <int> font-weight: 400;
+    in property <bool> enabled: true;
+    out property <bool> has-hover: touch.has-hover;
+    out property <length> wanted: words.preferred-width;
+    min-width: 0;
+    preferred-width: words.preferred-width;
+    height: words.preferred-height;
+    accessible-role: button;
+    accessible-enabled: root.enabled;
+    accessible-label: root.text;
+    accessible-action-default => { if (root.enabled) { Do.open-person(root.uri, root.name); } }
+    words := Text {
+        x: 0;
+        width: parent.width;
+        text: root.text;
+        color: touch.has-hover ? root.lit : root.tint;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        overflow: elide;
+        animate color { duration: Theme.quick; }
+    }
+    Rectangle {
+        x: 0;
+        y: parent.height - 2px;
+        width: touch.has-hover ? min(parent.width, words.preferred-width) : 0px;
+        height: 2px;
+        border-radius: 1px;
+        background: root.lit;
+        animate width { duration: Motion.time(220ms); easing: Motion.glide; }
+    }
+    touch := TouchArea {
+        width: min(parent.width, words.preferred-width);
+        x: 0;
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { Do.open-person(root.uri, root.name); }
+    }
+}
+
+/// The little E for songs with explicit lyrics.
+export component ExplicitMark inherits Rectangle {
+    in property <color> ground: #ffffff40;
+    in property <color> ink: Theme.ink;
+    width: 15px;
+    height: 15px;
+    border-radius: 4px;
+    background: root.ground;
+    accessible-role: image;
+    accessible-label: "Explicit";
+    Text {
+        text: "E";
+        color: root.ink;
+        font-size: 10px;
+        font-weight: 700;
+    }
+}
+
+/// A song row, the same everywhere.
+export component SongRow inherits Rectangle {
+    in property <Song> song;
+    in property <bool> show-album: true;
+    in property <bool> can-queue: true;
+    /// Can be moved within the list. `pulled` reports how high the mouse is in the window.
+    in property <bool> movable;
+    callback pulled(length);
+    callback dropped(bool);
+    private property <bool> pulling;
+    callback clicked();
+    height: 58px;
+    border-radius: 21px;
+    private property <color> strong: root.song.current ? Theme.on-accent : Theme.ink;
+    private property <color> quiet: root.song.current ? Theme.on-accent-soft : Theme.soft;
+    private property <bool> hover: touch.has-hover || plus.has-hover || dots.has-hover || who.has-hover;
+    function menu(x: length, y: length) {
+        View.menu-song = root.song;
+        Do.menu-opened(root.song.uri);
+        View.menu-x = x;
+        View.menu-y = y;
+        View.menu-open = true;
+    }
+    background: root.song.current ? View.accent : root.hover ? #ffffff1a : transparent;
+    animate background { duration: Motion.time(140ms); }
+    accessible-role: button;
+    accessible-label: root.song.title + ", " + root.song.artist;
+    accessible-action-default => { root.clicked(); }
+
+    touch := TouchArea {
+        mouse-cursor: root.pulling ? grabbing : pointer;
+        clicked => { if (!root.pulling) { root.clicked(); } }
+        moved => {
+            if (root.movable && (root.pulling || abs((self.mouse-y - self.pressed-y) / 1px) > 8)) {
+                root.pulling = true;
+                root.pulled(self.absolute-position.y + self.mouse-y);
+            }
+        }
+        pointer-event(e) => {
+            if (root.pulling && (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel)) {
+                root.pulling = false;
+                root.dropped(e.kind == PointerEventKind.up);
+            }
+            if (root.can-queue && e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 14px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            Cover {
+                source: root.song.cover;
+                size: 44px;
+                solid: root.song.current;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 3;
+            min-width: 0;
+            preferred-width: 0;
+            spacing: 2px;
+            Text {
+                text: root.song.title;
+                color: root.strong;
+                font-size: 15px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                spacing: 5px;
+                if root.song.suggested : VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        source: @image-url("icons/sparkle.svg");
+                        size: 12px;
+                        tint: root.song.current ? Theme.on-accent : Theme.glow;
+                        accessible-role: image;
+                        accessible-label: @tr("Suggestion");
+                    }
+                }
+                if root.song.explicit : VerticalLayout {
+                    alignment: center;
+                    ExplicitMark {
+                        ground: root.song.current ? Theme.on-accent.with-alpha(0.7) : #ffffff40;
+                        ink: root.song.current ? View.accent : Theme.ink;
+                    }
+                }
+                who := PersonLink {
+                    horizontal-stretch: 0;
+                    uri: root.song.artist-uri;
+                    name: root.song.artist;
+                    tint: root.quiet;
+                    lit: root.strong;
+                    enabled: root.song.artist-uri != "" && View.connected;
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+        }
+        if root.show-album : Text {
+            horizontal-stretch: 2;
+            min-width: 0;
+            preferred-width: 0;
+            text: root.song.album;
+            color: root.quiet;
+            font-size: 13px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            width: root.can-queue ? 64px : 30px;
+            if root.song.current && !(root.can-queue && root.hover) : HorizontalLayout {
+                alignment: end;
+                padding-right: 8px;
+                Equalizer { tint: Theme.on-accent; }
+            }
+            if root.can-queue && root.hover : HorizontalLayout {
+                spacing: 12px;
+                padding-left: 6px;
+                Icon {
+                    source: @image-url("icons/queue.svg");
+                    size: 20px;
+                    tint: plus.has-hover ? root.strong : root.quiet;
+                }
+                Icon {
+                    source: @image-url("icons/dots.svg");
+                    size: 20px;
+                    tint: dots.has-hover ? root.strong : root.quiet;
+                }
+            }
+        }
+        Text {
+            width: 42px;
+            text: root.song.time;
+            color: root.quiet;
+            font-size: 13px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+
+    plus := TouchArea {
+        x: parent.width - 134px;
+        width: 32px;
+        enabled: root.can-queue;
+        mouse-cursor: pointer;
+        accessible-role: button;
+        accessible-label: @tr("Play next");
+        accessible-action-default => { Do.add-to-queue(root.song.uri, root.song.title); }
+        clicked => { Do.add-to-queue(root.song.uri, root.song.title); }
+    }
+    dots := TouchArea {
+        x: parent.width - 102px;
+        width: 34px;
+        enabled: root.can-queue;
+        mouse-cursor: pointer;
+        accessible-role: button;
+        accessible-label: @tr("More");
+        accessible-action-default => { root.menu(self.absolute-position.x - 230px, self.absolute-position.y + 48px); }
+        clicked => { root.menu(self.absolute-position.x - 230px, self.absolute-position.y + 48px); }
+    }
+}
+
+/// Large cover with title, lifts on hover and shows the play button.
+export component TileCard inherits Rectangle {
+    in property <Tile> tile;
+    private property <bool> hover: touch.has-hover || go.has-hover;
+    height: self.width + 50px;
+    accessible-role: button;
+    accessible-label: root.tile.title;
+    accessible-action-default => { Do.open(root.tile.uri); }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Do.open(root.tile.uri); }
+    }
+
+    art := Rectangle {
+        y: root.hover ? -4px : 0px;
+        animate y { duration: Motion.time(260ms); easing: Motion.glide; }
+        width: root.width;
+        height: root.width;
+        Cover {
+            source: root.tile.cover;
+            size: root.width;
+        }
+        Rectangle {
+            width: go.has-hover ? 52px : 46px;
+            height: self.width;
+            animate width { duration: Motion.time(260ms); easing: Motion.spring; }
+            x: parent.width - 32px - self.width / 2;
+            y: parent.height - (root.hover ? 32px : 22px) - self.height / 2;
+            border-radius: self.width / 2;
+            background: View.accent;
+            opacity: root.hover ? 1 : 0;
+            animate opacity { duration: Motion.time(180ms); }
+            animate y { duration: Motion.time(300ms); easing: Motion.spring; }
+            Icon {
+                source: root.tile.current && View.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+                size: 20px;
+                tint: Theme.on-accent;
+            }
+            go := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { Do.play(root.tile.uri); }
+            }
+        }
+    }
+
+    Text {
+        x: 2px;
+        y: root.width + 10px;
+        width: root.width - 4px;
+        text: root.tile.title;
+        color: root.tile.current ? Theme.glow : Theme.ink;
+        font-size: 15px;
+        font-weight: 700;
+        overflow: elide;
+    }
+    Text {
+        x: 2px;
+        y: root.width + 31px;
+        width: root.width - 4px;
+        text: root.tile.subtitle;
+        color: Theme.soft;
+        font-size: 13px;
+        overflow: elide;
+    }
+}
+
+/// Heading with a row of tiles, as many appear as fit side by side.
+/// With `wrap` it continues in further rows.
+export component ShelfRow inherits Rectangle {
+    in property <Shelf> shelf;
+    in property <bool> wrap;
+    // Fixed size: Rust renders the covers for exactly this.
+    private property <length> tile-width: 196px;
+    private property <int> columns: max(3, floor((self.width + 20px) / (root.tile-width + 20px)));
+    private property <length> step: root.tile-width + (self.width - root.columns * root.tile-width) / (root.columns - 1);
+    private property <length> line: root.tile-width + 74px;
+    height: 42px + (root.wrap ? max(1, ceil(root.shelf.tiles.length / root.columns)) : 1) * root.line - 22px;
+
+    Text {
+        x: 0;
+        y: 0;
+        text: root.shelf.title;
+        color: Theme.glow;
+        font-family: Theme.display;
+        font-size: 21px;
+    }
+    for tile[i] in root.shelf.tiles : Rectangle {
+        x: mod(i, root.columns) * root.step;
+        y: 42px + floor(i / root.columns) * root.line;
+        width: root.tile-width;
+        height: self.width + 50px;
+        visible: root.wrap || i < root.columns;
+        TileCard {
+            width: parent.width;
+            tile: tile;
+        }
+    }
+}
+
+/// Input field, optionally with an icon and a clear button.
+export component Field inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <bool> read-only;
+    in property <image> icon;
+    in property <bool> clearable;
+    in property <bool> secret;
+    private property <length> left: root.icon.width > 0 ? 40px : 14px;
+    callback accepted();
+    callback edited(string);
+    public function copy-all() {
+        input.select-all();
+        input.copy();
+        input.clear-selection();
+    }
+    public function grab() {
+        input.focus();
+        input.select-all();
+    }
+    height: 44px;
+    border-radius: 20px;
+    background: Theme.faint;
+    border-width: input.has-focus && !root.read-only ? 2.5px : 0px;
+    border-color: View.accent;
+    clip: true;
+    if root.icon.width > 0 : Icon {
+        x: 13px;
+        source: root.icon;
+        size: 17px;
+        tint: #ffffffb8;
+    }
+    input := TextInput {
+        accessible-label: root.placeholder;
+        input-type: root.secret ? InputType.password : InputType.text;
+        x: root.left;
+        width: parent.width - root.left - (root.clearable ? 38px : 14px);
+        height: 100%;
+        color: Theme.ink;
+        font-size: 14px;
+        vertical-alignment: center;
+        read-only: root.read-only;
+        single-line: true;
+        accepted => { root.accepted(); }
+        edited => { root.edited(self.text); }
+    }
+    if root.text == "" : Text {
+        x: root.left;
+        width: parent.width - root.left - 10px;
+        text: root.placeholder;
+        color: #ffffff90;
+        font-size: 14px;
+        overflow: elide;
+    }
+    if root.clearable && root.text != "" : IconButton {
+        x: parent.width - 34px;
+        width: 30px;
+        height: 30px;
+        icon: @image-url("icons/close.svg");
+        icon-size: 14px;
+        label: @tr("Clear");
+        clicked => {
+            input.text = "";
+            root.edited("");
+        }
+    }
+}
+
+/// Small choice button, one of several is active.
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+    height: 34px;
+    min-width: words.preferred-width + 26px;
+    horizontal-stretch: 0;
+    border-radius: 17px;
+    background: root.active ? View.accent : touch.has-hover ? Theme.hover : Theme.faint;
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.active;
+    accessible-action-default => { root.clicked(); }
+    words := Text {
+        text: root.text;
+        color: root.active ? Theme.on-accent : Theme.ink;
+        font-family: Theme.display;
+        font-size: 15px;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// The logo. When it appears, the headphones drop onto the "nh", which gives way briefly.
+export component Logo inherits Rectangle {
+    in property <length> size: 56px;
+    private property <float> drop: 0;
+    private property <float> fall: min(1, root.drop / 0.4);
+    private property <float> squash: 0.3 * Motion.wobble(max(0, (root.drop - 0.4) / 0.6));
+    private property <length> lift: touch.has-hover ? root.size * 0.06 : 0px;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size * 0.223;
+    background: #cbb2f9;
+    clip: true;
+    accessible-role: image;
+    accessible-label: "Neverhush";
+    init => { root.drop = 1; }
+    animate drop { duration: Motion.time(1000ms); delay: Motion.time(250ms); }
+    animate lift { duration: Motion.time(260ms); easing: Motion.spring; }
+    Image {
+        // It squashes towards the baseline.
+        source: @image-url("icons/mark-nh.svg");
+        image-fit: ImageFit.fill;
+        width: root.size;
+        height: root.size * (1 - root.squash);
+        y: root.size * 0.8 * root.squash;
+    }
+    Image {
+        source: @image-url("icons/mark-phones.svg");
+        width: root.size;
+        height: root.size;
+        y: root.size * (root.fall * root.fall - 1 + 0.25 * root.squash) - root.lift;
+    }
+    touch := TouchArea { }
+}
+
+/// The wordmark.
+export component Wordmark inherits Image {
+    in property <length> size: 26px;
+    source: @image-url("icons/wordmark.svg");
+    in property <color> tint: Theme.ink;
+    colorize: root.tint;
+    width: root.size * 5.357;
+    height: root.size;
+    accessible-role: image;
+    accessible-label: "Neverhush";
+}

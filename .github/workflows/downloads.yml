@@ -1,0 +1,164 @@
+# Builds the downloads for Windows, Mac and Linux. Only started by hand.
+name: Downloads
+on:
+  workflow_dispatch:
+    inputs:
+      systems:
+        description: For which systems
+        type: choice
+        options: [all, linux, mac, windows]
+        default: all
+      package:
+        description: Build the package too
+        type: boolean
+        default: true
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+  # Lets tests and pictures share one build, otherwise Cargo compiles every crate twice.
+  CARGO_PROFILE_QUICK_PANIC: unwind
+  CARGO_PROFILE_QUICK_INCREMENTAL: "false"
+  CARGO_PROFILE_QUICK_OPT_LEVEL: "1"
+
+jobs:
+  linux:
+    if: contains(fromJSON('["all", "linux"]'), inputs.systems)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable && rustc -V
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: ${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-
+      - run: >
+          sudo apt-get update -q && sudo apt-get install -qy libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-0
+          libxdo-dev libwayland-dev pkg-config xvfb imagemagick x11-utils openbox xclip > /dev/null
+      - run: cargo test --locked --profile quick --features demo
+      - name: Download and start Soloist
+        run: |
+          curl -s https://soloist-builds.spotifycdn.com/soloist_release_x86_64.tar.gz -o /tmp/s.tgz
+          mkdir -p /tmp/s && tar -tzf /tmp/s.tgz && tar -xzf /tmp/s.tgz -C /tmp/s
+          exe=$(find /tmp/s -name soloist -type f | head -1)
+          ldd "$exe" || true; objdump -T "$exe" | grep -oE '(GLIBC|GLIBCXX)_[0-9.]*' | sort -Vu | tail -3
+          cargo test --locked --profile quick --features demo soloist_can_be_fetched -- --ignored --nocapture
+      - name: Pictures and real window
+        if: "!cancelled()"
+        run: |
+          cargo build --locked --profile quick --features demo
+          bash packaging/probe.sh target/quick/neverhush
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: pictures-linux, path: pictures, if-no-files-found: ignore }
+      - if: inputs.package
+        run: |
+          cargo build --locked --release
+          d=pack/Neverhush; mkdir -p $d
+          cp target/release/neverhush packaging/install.sh $d/
+          convert packaging/app.png -resize 512x512 $d/neverhush.png
+          cp packaging/README.txt $d/; cp web/privacy/en.txt $d/PRIVACY.txt
+          python3 packaging/licenses.py $d/LICENSES.txt x86_64-unknown-linux-gnu
+          chmod +x $d/neverhush $d/install.sh
+          ldd $d/neverhush; objdump -T $d/neverhush | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1
+          tar -czf Neverhush-Linux.tar.gz -C pack Neverhush
+      - if: inputs.package
+        uses: actions/upload-artifact@v4
+        with: { name: Neverhush-Linux, path: Neverhush-Linux.tar.gz }
+
+  mac:
+    if: contains(fromJSON('["all", "mac"]'), inputs.systems)
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable && rustc -V
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: ${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-
+      - run: cargo test --locked --profile quick --features demo
+      - name: Download Soloist, show its signature and start it
+        run: |
+          curl -s https://soloist-builds.spotifycdn.com/soloist_release_osx_arm64.tar.gz -o /tmp/s.tgz
+          mkdir -p /tmp/s && tar -tzf /tmp/s.tgz && tar -xzf /tmp/s.tgz -C /tmp/s
+          codesign -dvv "$(find /tmp/s -name soloist -type f | head -1)" 2>&1 | grep -E "Authority|TeamIdentifier|Identifier" || true
+          cargo test --locked --profile quick --features demo soloist_can_be_fetched -- --ignored --nocapture
+      - name: Pictures and real window
+        if: "!cancelled()"
+        run: |
+          cargo build --locked --profile quick --features demo
+          bash packaging/probe.sh target/quick/neverhush
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: pictures-mac, path: pictures, if-no-files-found: ignore }
+      - if: inputs.package
+        run: |
+          MACOSX_DEPLOYMENT_TARGET=13.0 cargo build --locked --release
+          mkdir -p pack/Neverhush
+          bash packaging/mac.sh target/release/neverhush pack/Neverhush
+          cp packaging/README.txt pack/Neverhush/; cp web/privacy/en.txt pack/Neverhush/PRIVACY.txt
+          python3 packaging/licenses.py pack/Neverhush/LICENSES.txt aarch64-apple-darwin
+          otool -L target/release/neverhush
+          ditto -c -k --keepParent pack/Neverhush Neverhush-Mac.zip
+      - if: inputs.package
+        uses: actions/upload-artifact@v4
+        with: { name: Neverhush-Mac, path: Neverhush-Mac.zip }
+
+  windows:
+    if: contains(fromJSON('["all", "windows"]'), inputs.systems)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable && rustc -V
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: ${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-
+      - run: cargo test --locked --profile quick --features demo
+      - name: Download Soloist, check its signature and start it
+        run: cargo test --locked --profile quick --features demo soloist_can_be_fetched -- --ignored --nocapture
+      - name: Report in the clipboard
+        run: |
+          cargo build --locked --profile quick --features demo
+          NEVERHUSH_REAL=1 NEVERHUSH_DATA="$RUNNER_TEMP/nh" NEVERHUSH_DEMO="3 sample 1 settings 1 report 9 quit" target/quick/neverhush.exe & sleep 9
+          powershell -Command Get-Clipboard | tee report.txt; wait; grep -q Neverhush report.txt
+      - if: inputs.package
+        run: |
+          cargo build --locked --release
+          mkdir -p pack/Neverhush
+          cp target/release/neverhush.exe pack/Neverhush/Neverhush.exe
+          cp packaging/README.txt pack/Neverhush/; cp web/privacy/en.txt pack/Neverhush/PRIVACY.txt
+          PYTHONUTF8=1 python packaging/licenses.py pack/Neverhush/LICENSES.txt x86_64-pc-windows-msvc
+          if grep -aqi vcruntime140 pack/Neverhush/Neverhush.exe; then echo "needs vcruntime140"; exit 1; fi
+          (cd pack && 7z a -bso0 ../Neverhush-Windows.zip Neverhush)
+      - if: inputs.package
+        uses: actions/upload-artifact@v4
+        with: { name: Neverhush-Windows, path: Neverhush-Windows.zip }

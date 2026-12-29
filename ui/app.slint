@@ -1,0 +1,1170 @@
+import { Intro } from "intro.slint";
+import { Palette } from "std-widgets.slint";
+import { ExplicitMark, View, Do, Theme, Motion, Page, Icon, IconButton, RoundPlay, Slider, Cover, SongRow, Equalizer, Tile, Song, Shelf, SoundApp, Output, Field, Chip, PlayCover, ModeButton, Wordmark, Glass, PersonLink, Person, Hotkey, Bar } from "base.slint";
+import { StartPage, CollectionPage, SearchPage, SettingsPage, ProfilePage } from "pages.slint";
+import { Wizard } from "wizard.slint";
+import { SongMenu, Sheets, LibraryMenu } from "sheets.slint";
+import { MiniPlayer } from "mini.slint";
+import { RecapPage } from "recap.slint";
+import { ListView } from "std-widgets.slint";
+
+export { View, Do, Theme, Page, Tile, Song, Shelf, SoundApp, Output, Person, Hotkey, Bar }
+
+component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> active;
+    /// List that can be started directly via the icon.
+    in property <string> list;
+    private property <bool> current: root.list != "" && View.context == root.list;
+    private property <bool> hover: touch.has-hover || go.has-hover;
+    callback clicked();
+    height: 44px;
+    border-radius: 22px;
+    background: root.active ? View.accent : root.hover ? Theme.faint : transparent;
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.icon;
+                tint: root.active ? Theme.on-accent : Theme.ink;
+                opacity: root.list != "" && root.hover ? 0 : 1;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: root.active ? Theme.on-accent : root.current ? Theme.glow : Theme.ink;
+            font-family: Theme.display;
+            font-size: 17px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.current : VerticalLayout {
+            alignment: center;
+            Equalizer { tint: root.active ? Theme.on-accent : View.accent; }
+        }
+    }
+    // On hover, the icon turns into a play button.
+    if root.list != "" : Rectangle {
+        x: 22px - self.width / 2;
+        width: go.has-hover ? 34px : root.hover ? 30px : 20px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.active ? Theme.on-accent : View.accent;
+        opacity: root.hover ? 1 : 0;
+        animate opacity { duration: Theme.quick; }
+        animate width { duration: Motion.time(240ms); easing: Motion.spring; }
+        Icon {
+            source: root.current && View.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+            size: 15px;
+            tint: root.active ? View.accent : Theme.on-accent;
+        }
+    }
+    go := TouchArea {
+        x: 0;
+        width: root.list != "" ? 42px : 0px;
+        mouse-cursor: pointer;
+        clicked => { Do.play(root.list); }
+    }
+}
+
+component LibraryRow inherits Rectangle {
+    in property <Tile> tile;
+    height: 56px;
+    border-radius: 21px;
+    /// Only playlists can be sorted into folders.
+    private property <bool> sortable: View.library-kind == 0;
+    private property <bool> hover: touch.has-hover || cover.has-hover || dots.has-hover;
+    function menu(x: length, y: length) {
+        Do.library-menu(root.tile.uri);
+        View.lib-uri = root.tile.uri;
+        View.lib-title = root.tile.title;
+        View.lib-x = x;
+        View.lib-y = y;
+        View.lib-menu = "list";
+    }
+    background: root.hover ? Theme.faint : transparent;
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    accessible-label: root.tile.title;
+    accessible-action-default => { Do.open(root.tile.uri); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Do.open(root.tile.uri); }
+        double-clicked => { Do.play(root.tile.uri); }
+        pointer-event(e) => {
+            if (root.sortable && e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+    HorizontalLayout {
+        padding: 6px;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 12px;
+        cover := PlayCover {
+            tile: root.tile;
+            lit: touch.has-hover;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+            Text {
+                text: root.tile.title;
+                color: root.tile.current ? Theme.glow : Theme.ink;
+                font-size: 15px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: root.tile.subtitle;
+                color: Theme.soft;
+                font-size: 13px;
+                overflow: elide;
+            }
+        }
+        if root.sortable && root.hover : Rectangle { width: 20px; }
+        if root.tile.current && !(root.sortable && root.hover) : VerticalLayout {
+            alignment: center;
+            Equalizer { }
+        }
+    }
+    dots := IconButton {
+        x: parent.width - 38px;
+        width: 32px;
+        height: 32px;
+        visible: root.sortable;
+        opacity: root.hover ? 1 : 0;
+        icon: @image-url("icons/dots.svg");
+        icon-size: 18px;
+        label: @tr("Put in folder");
+        clicked => { root.menu(self.absolute-position.x, self.absolute-position.y + 36px); }
+    }
+}
+
+/// Own folder, expands and collapses on click.
+component FolderRow inherits Rectangle {
+    in property <Tile> tile;
+    private property <bool> hover: touch.has-hover || dots.has-hover;
+    function menu(x: length, y: length) {
+        View.lib-uri = root.tile.uri;
+        View.lib-title = root.tile.title;
+        View.lib-x = x;
+        View.lib-y = y;
+        View.lib-menu = "folder";
+    }
+    border-radius: 21px;
+    background: root.hover ? Theme.faint : transparent;
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    accessible-label: root.tile.title + ", " + root.tile.subtitle;
+    accessible-expandable: true;
+    accessible-expanded: root.tile.open;
+    accessible-action-default => { touch.clicked(); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Do.toggle-folder(root.tile.uri); }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+    Rectangle {
+        x: 10px;
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: root.tile.current ? View.accent : #ffffff1a;
+        Icon {
+            source: @image-url("icons/folder.svg");
+            size: 22px;
+            tint: root.tile.current ? Theme.on-accent : Theme.glow;
+        }
+    }
+    VerticalLayout {
+        x: 66px;
+        width: parent.width - 66px - 40px;
+        alignment: center;
+        spacing: 1px;
+        Text {
+            text: root.tile.title;
+            color: root.tile.current ? Theme.glow : Theme.ink;
+            font-size: 15px;
+            font-weight: 600;
+            overflow: elide;
+        }
+        Text {
+            text: root.tile.subtitle;
+            color: Theme.soft;
+            font-size: 13px;
+            overflow: elide;
+        }
+    }
+    if !root.hover : Icon {
+        x: parent.width - 30px;
+        source: root.tile.open ? @image-url("icons/down.svg") : @image-url("icons/right.svg");
+        size: 16px;
+        tint: Theme.soft;
+    }
+    dots := IconButton {
+        x: parent.width - 38px;
+        width: 32px;
+        height: 32px;
+        opacity: root.hover ? 1 : 0;
+        icon: @image-url("icons/dots.svg");
+        icon-size: 18px;
+        label: @tr("Change folder");
+        clicked => { root.menu(self.absolute-position.x, self.absolute-position.y + 36px); }
+    }
+}
+
+component Sidebar inherits Glass {
+    private property <bool> searching;
+    private property <string> wanted;
+    VerticalLayout {
+        padding: 14px;
+        padding-bottom: 8px;
+        Rectangle {
+            height: 56px;
+            Wordmark {
+                x: 12px;
+                y: 6px;
+                size: 32px;
+            }
+        }
+        NavItem {
+            icon: @image-url("icons/home.svg");
+            text: @tr("Home");
+            active: View.page == Page.start;
+            clicked => { Do.go(Page.start); }
+        }
+        NavItem {
+            icon: @image-url("icons/heart.svg");
+            text: @tr("Liked Songs");
+            list: "spotify:likes:me";
+            active: View.page == Page.collection && View.list-uri == "spotify:likes:me";
+            clicked => { Do.open("spotify:likes:me"); }
+        }
+        NavItem {
+            icon: @image-url("icons/clock.svg");
+            text: @tr("Recently played");
+            list: "spotify:recent:me";
+            active: View.page == Page.collection && View.list-uri == "spotify:recent:me";
+            clicked => { Do.open("spotify:recent:me"); }
+        }
+        NavItem {
+            icon: @image-url("icons/queue.svg");
+            text: @tr("Queue");
+            active: View.page == Page.collection && View.list-uri == "spotify:queue:me";
+            clicked => { Do.open("spotify:queue:me"); }
+        }
+        NavItem {
+            icon: @image-url("icons/recap.svg");
+            text: @tr("Recap");
+            active: View.page == Page.recap;
+            clicked => { Do.go(Page.recap); }
+        }
+        Rectangle {
+            height: 48px;
+            if !root.searching : Text {
+                x: 12px;
+                text: @tr("Library");
+                color: Theme.glow;
+                font-family: Theme.display;
+                font-size: 20px;
+            }
+            if root.searching : Field {
+                x: 0;
+                width: parent.width - 42px;
+                height: 34px;
+                placeholder: @tr("Search library");
+                text <=> root.wanted;
+                edited(text) => { Do.filter-library(text); }
+                init => { self.grab(); }
+            }
+            if View.connected && !root.searching : IconButton {
+                x: parent.width - 74px;
+                icon: @image-url("icons/plus.svg");
+                label: @tr("Create playlist or folder");
+                clicked => {
+                    View.lib-uri = "";
+                    View.lib-x = self.absolute-position.x;
+                    View.lib-y = self.absolute-position.y + 40px;
+                    View.lib-menu = "plus";
+                }
+            }
+            if View.connected : IconButton {
+                x: parent.width - 36px;
+                icon: root.searching ? @image-url("icons/close.svg") : @image-url("icons/search.svg");
+                icon-size: root.searching ? 15px : 17px;
+                label: root.searching ? @tr("Close search") : @tr("Search library");
+                clicked => {
+                    root.searching = !root.searching;
+                    root.wanted = "";
+                    Do.filter-library("");
+                }
+            }
+        }
+        if View.connected : HorizontalLayout {
+            height: 44px;
+            padding-bottom: 10px;
+            alignment: start;
+            spacing: 6px;
+            for name[i] in [@tr("Playlists"), @tr("Albums"), @tr("Podcasts")] : Chip {
+                text: name;
+                active: i == View.library-kind;
+                clicked => { Do.show-library(i); }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            if View.library.length == 0 : Text {
+                x: 12px;
+                y: 4px;
+                width: parent.width - 24px;
+                text: View.library-hint != "" ? View.library-hint : View.connected ? @tr("Loading your playlists.") : @tr("Your playlists show up here once you connect Spotify.");
+                color: Theme.soft;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            list := ListView {
+                horizontal-scrollbar-policy: always-off;
+                for tile in View.library : Rectangle {
+                    width: list.visible-width;
+                    height: 56px;
+                    if tile.folder : FolderRow { tile: tile; }
+                    if !tile.folder : LibraryRow {
+                        x: tile.inset ? 16px : 0px;
+                        width: parent.width - self.x;
+                        tile: tile;
+                    }
+                }
+            }
+        }
+    }
+}
+
+component SearchBox inherits Rectangle {
+    public function grab() { input.focus(); input.select-all(); }
+    height: 44px;
+    border-radius: 22px;
+    background: input.has-focus || touch.has-hover ? #ffffff2b : Theme.faint;
+    animate background { duration: Theme.quick; }
+    touch := TouchArea {
+        mouse-cursor: text;
+        clicked => { input.focus(); }
+    }
+    Icon {
+        x: 16px;
+        source: @image-url("icons/search.svg");
+        size: 19px;
+        tint: #ffffffc8;
+    }
+    if input.text == "" : Text {
+        x: 46px;
+        width: parent.width - 60px;
+        overflow: elide;
+        text: @tr("Songs, artists or playlists");
+        color: #ffffffb8;
+        font-size: 15px;
+    }
+    input := TextInput {
+        x: 46px;
+        width: parent.width - 92px;
+        height: 100%;
+        text <=> View.query;
+        color: Theme.ink;
+        font-size: 15px;
+        vertical-alignment: center;
+        single-line: true;
+        edited => { wait.restart(); }
+        accepted => {
+            wait.running = false;
+            Do.search(self.text);
+        }
+    }
+    // Only search once typing has paused briefly.
+    wait := Timer {
+        interval: 350ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            Do.search(input.text);
+        }
+    }
+    if input.text != "" : IconButton {
+        x: parent.width - 40px;
+        icon: @image-url("icons/close.svg");
+        icon-size: 16px;
+        label: @tr("Clear search");
+        clicked => {
+            input.text = "";
+            Do.search("");
+        }
+    }
+}
+
+component PermaplayButton inherits Rectangle {
+    private property <float> lap: 0;
+    height: 44px;
+    /// When space is tight, only the symbol remains.
+    in property <bool> short;
+    width: root.short ? 48px : 142px;
+    border-radius: 22px;
+    background: View.permaplay ? View.accent : touch.has-hover ? Theme.hover : Theme.faint;
+    animate background { duration: Motion.time(400ms); }
+    accessible-role: switch;
+    accessible-label: "Permaplay";
+    accessible-checked: View.permaplay;
+    accessible-action-default => { Do.toggle-permaplay(); }
+    HorizontalLayout {
+        padding-left: root.short ? 12px : 14px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 24px;
+                height: 24px;
+                Icon {
+                    source: @image-url("icons/permaplay.svg");
+                    size: 24px;
+                    tint: View.permaplay ? Theme.on-accent : Theme.ink;
+                    animate tint { duration: Motion.time(400ms); }
+                }
+                // When switched on, a dot runs once along the infinity loop.
+                Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.ink;
+                    visible: root.lap > 0 && root.lap < 1;
+                    x: 9px + 10px * sin(root.lap * 720deg);
+                    y: 9px + 4.3px * sin(root.lap * 1440deg);
+                }
+            }
+        }
+        if !root.short : Text {
+            text: "Permaplay";
+            color: View.permaplay ? Theme.on-accent : Theme.ink;
+            font-family: Theme.display;
+            font-size: 17px;
+            vertical-alignment: center;
+            animate color { duration: Motion.time(400ms); }
+        }
+    }
+    states [
+        on when View.permaplay : {
+            lap: 1;
+            in { animate lap { duration: Motion.time(1500ms); easing: ease-in-out; } }
+        }
+    ]
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Do.toggle-permaplay(); }
+    }
+}
+
+component PlayerBar inherits Glass {
+    private property <length> side: (self.width - min(540px, self.width * 0.38)) / 2;
+    private property <length> wing: root.side - 12px;
+
+    song := Rectangle {
+        x: 0;
+        width: root.wing;
+        open := TouchArea {
+            width: parent.width - 54px;
+            mouse-cursor: pointer;
+            clicked => { if (View.cinema) { Do.set-cinema(false); } else { View.full = !View.full; } }
+        }
+        cover := Cover {
+            x: 14px;
+            source: View.cover;
+            size: 66px;
+        }
+        VerticalLayout {
+            x: 94px;
+            width: parent.width - 94px - (View.can-like ? 62px : 20px);
+            alignment: center;
+            spacing: 2px;
+            title := Text {
+                text: View.title == "" ? @tr("Nothing playing yet") : View.title;
+                color: Theme.ink;
+                font-size: 16px;
+                font-weight: 700;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                if View.explicit && View.title != "" : VerticalLayout {
+                    alignment: center;
+                    ExplicitMark { }
+                }
+                artist := PersonLink {
+                    horizontal-stretch: 0;
+                    text: View.title == "" ? @tr("Pick a song") : View.suggested ? @tr("{} (suggestion)", View.artist) : View.artist;
+                    uri: View.artist-uri;
+                    name: View.artist;
+                    enabled: View.title != "" && !View.episode && View.connected;
+                    font-size: 14px;
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+        }
+        if View.can-like : IconButton {
+            x: min(parent.width - 44px, 94px + max(title.preferred-width, artist.wanted + (View.explicit ? 21px : 0px)) + 14px);
+            icon: View.liked || View.in-playlist ? @image-url("icons/heart-full.svg") : @image-url("icons/heart.svg");
+            active: View.liked || View.in-playlist;
+            label: @tr("Save");
+            clicked => { Do.open-heart(); }
+        }
+    }
+
+    middle := Rectangle {
+        x: root.side + 16px;
+        width: root.width - 2 * root.side - 32px;
+        HorizontalLayout {
+            y: 7px;
+            height: 50px;
+            alignment: center;
+            spacing: 14px;
+            VerticalLayout {
+                alignment: center;
+                ModeButton {
+                    icon: View.episode ? @image-url("icons/back15.svg") : @image-url("icons/shuffle.svg");
+                    icon-size: View.episode ? 23px : 20px;
+                    crossing: true;
+                    stage: View.episode || !View.shuffle ? 0 : View.smart ? 2 : 1;
+                    label: View.episode ? @tr("Back 15 seconds") : View.shuffle && View.smart ? "Smart Shuffle" : @tr("Shuffle");
+                    clicked => { if (View.episode) { Do.skip-by(-15); } else { Do.toggle-shuffle(); } }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: @image-url("icons/prev.svg");
+                    icon-size: 22px;
+                    label: @tr("Previous song");
+                    clicked => { Do.previous(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                RoundPlay {
+                    playing: View.playing;
+                    clicked => { Do.toggle-play(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: @image-url("icons/next.svg");
+                    icon-size: 22px;
+                    label: @tr("Next song");
+                    clicked => { Do.next(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                ModeButton {
+                    icon: View.episode ? @image-url("icons/fwd30.svg") : @image-url("icons/repeat.svg");
+                    icon-size: View.episode ? 23px : 20px;
+                    stage: View.episode ? 0 : View.repeat == "track" ? 2 : View.repeat == "context" ? 1 : 0;
+                    label: View.episode ? @tr("Forward 30 seconds") : View.repeat == "track" ? @tr("Repeats this song") : View.repeat == "context" ? @tr("Repeats the whole list") : @tr("Repeat");
+                    clicked => { if (View.episode) { Do.skip-by(30); } else { Do.cycle-repeat(); } }
+                }
+            }
+        }
+        Text {
+            x: 0;
+            y: 61px;
+            width: 40px;
+            text: View.time-now;
+            color: Theme.soft;
+            font-size: 12px;
+            horizontal-alignment: right;
+        }
+        Slider {
+            x: 52px;
+            y: 60px;
+            width: parent.width - 104px;
+            value: View.progress;
+            label: @tr("Position in song");
+            changed(v) => { Do.seek(v); }
+        }
+        Text {
+            x: parent.width - 40px;
+            y: 61px;
+            width: 40px;
+            text: View.time-total;
+            color: Theme.soft;
+            font-size: 12px;
+        }
+    }
+
+    tools := HorizontalLayout {
+        x: root.width - self.width - 16px;
+        width: self.preferred-width;
+        spacing: 8px;
+        if View.connected : VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: @image-url("icons/devices.svg");
+                active: View.away != "" || View.sheet == "devices";
+                label: @tr("Choose device");
+                clicked => {
+                    View.sheet = "devices";
+                    Do.load-devices();
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: View.volume == 0 ? @image-url("icons/mute.svg") : @image-url("icons/volume.svg");
+                label: @tr("Mute");
+                clicked => { Do.toggle-mute(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Slider {
+                width: root.wing < 420px ? 58px : 106px;
+                code: true;
+                value: View.volume;
+                live: true;
+                label: @tr("Volume");
+                changed(v) => { Do.set-volume(v); }
+            }
+        }
+        if root.wing >= 320px : VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: View.cinema ? @image-url("icons/shrink.svg") : @image-url("icons/expand.svg");
+                label: View.cinema ? @tr("Exit full screen") : @tr("Full screen");
+                clicked => { Do.set-cinema(!View.cinema); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            PermaplayButton { short: root.wing < 376px; }
+        }
+    }
+
+    // Says what Permaplay is currently waiting for.
+    Text {
+        x: root.width - self.width - 22px;
+        y: 72px;
+        text: View.away != "" ? @tr("Playing on {}", View.away) : View.permaplay-hint != "" ? View.permaplay-hint : View.playing ? View.quality : "";
+        color: Theme.soft;
+        font-size: 12px;
+    }
+}
+
+component FullView inherits Rectangle {
+    private property <length> art: View.art;
+
+    art-box := Rectangle {
+        x: View.cinema ? (root.width - root.art) / 2 : max(52px, (root.width - root.art - 90px - 420px) / 2);
+        width: root.art;
+        height: root.art;
+        border-radius: root.art * 0.07;
+        drop-shadow-blur: 60px;
+        drop-shadow-offset-y: 26px;
+        drop-shadow-color: #000000a0;
+        background: #16131f;
+        Cover {
+            size: root.art;
+            source: View.cover-large;
+        }
+    }
+
+    if !View.cinema : VerticalLayout {
+        x: art-box.x + root.art + min(90px, root.width * 0.05);
+        width: min(460px, root.width - self.x - 30px);
+        alignment: center;
+        spacing: 4px;
+        Text {
+            text: View.title;
+            color: Theme.ink;
+            font-family: Theme.display;
+            font-size: View.title.character-count > 28 ? 38px : 56px;
+            wrap: word-wrap;
+            max-lines: 3;
+            overflow: elide;
+        }
+        PersonLink {
+            uri: View.artist-uri;
+            name: View.artist;
+            enabled: !View.episode && View.connected;
+            tint: Theme.soft;
+            font-size: 21px;
+            font-weight: 600;
+        }
+        if View.quality != "" && View.away == "" : Text {
+            text: View.quality;
+            color: Theme.soft;
+            font-size: 14px;
+        }
+        if View.up-next.length > 0 : Rectangle { height: 22px; }
+        if View.up-next.length > 0 : Rectangle {
+            height: next.preferred-height;
+            next := VerticalLayout {
+                Text {
+                    height: 44px;
+                    text: @tr("Up next");
+                    color: Theme.glow;
+                    font-family: Theme.display;
+                    font-size: 20px;
+                    vertical-alignment: center;
+                }
+                for song[i] in View.up-next : SongRow {
+                    song: song;
+                    show-album: false;
+                    can-queue: false;
+                    clicked => { Do.play-queued(i); }
+                }
+            }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: View.title != "" && View.playing ? View.title + " – " + View.artist : "Neverhush";
+    icon: @image-url("icons/app.svg");
+    background: #0b0912;
+    default-font-family: "Segoe UI Variable Text";
+    default-font-size: 15px;
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    min-width: View.mini ? 380px : 1000px;
+    min-height: View.mini ? 128px : 640px;
+    max-width: View.mini ? 380px : 20000px;
+    max-height: View.mini ? 128px : 20000px;
+    always-on-top: View.mini;
+    no-frame: true;
+    resize-border-width: View.mini ? 0px : 6px;
+
+    // Three fixed sizes, so the large cover is always sharp.
+    private property <length> art-room: min(root.height - 168px, root.width * 0.42);
+    // The cover sits centered, 108px remain at the bottom for the bar and some breathing room.
+    private property <length> screen-room: min(root.height - 2 * 132px, root.width * 0.84);
+    private property <length> art: View.mini ? 100px : View.cinema ? floor(root.screen-room / 40px) * 40px : root.art-room >= 600px ? 600px : root.art-room >= 480px ? 480px : 400px;
+    changed art => {
+        View.art = root.art;
+        Do.art-changed();
+    }
+
+    forward-focus: keys;
+
+    init => {
+        Palette.color-scheme = ColorScheme.dark;
+        View.art = root.art;
+    }
+
+    Image {
+        width: 100%;
+        height: 100%;
+        source: View.backdrop-a;
+        image-fit: fill;
+    }
+    Image {
+        width: 100%;
+        height: 100%;
+        source: View.backdrop-b;
+        image-fit: fill;
+        opacity: View.backdrop-flip ? 1 : 0;
+        visible: self.opacity > 0;
+        animate opacity { duration: Motion.time(900ms); easing: ease-in-out; }
+    }
+
+    keys := FocusScope {
+        focus-on-tab-navigation: false;
+        capture-key-pressed(e) => {
+            View.intro = false;
+            if (View.wizard >= 0 || View.recording >= 0) { return reject; }
+            if (e.text == Key.Escape && View.mini) { Do.set-mini(false); return accept; }
+            if (e.modifiers.control && !e.modifiers.alt && e.text == "m") { Do.set-mini(!View.mini); return accept; }
+            if (e.text == Key.Escape && (View.menu-open || View.lib-menu != "" || View.sheet != "")) {
+                View.menu-open = false;
+                View.lib-menu = "";
+                View.sheet = "";
+                self.focus();
+                return accept;
+            }
+            if (e.text == Key.F11) { Do.set-cinema(!View.cinema); return accept; }
+            if (View.cinema && (e.text == Key.Escape || (e.modifiers.control && (e.text == "f" || e.text == "k")))) {
+                Do.set-cinema(false);
+                self.focus();
+                return accept;
+            }
+            if (e.text == Key.Escape) {
+                if (View.full) { View.full = false; } else { Do.back(); }
+                self.focus();
+                return accept;
+            }
+            if (e.modifiers.control && e.text == "f" && View.page == Page.collection && !View.full) {
+                View.grab-filter += 1;
+                return accept;
+            }
+            if (e.modifiers.control && (e.text == "f" || e.text == "k")) {
+                View.full = false;
+                search.grab();
+                return accept;
+            }
+            if (e.modifiers.control && e.text == Key.RightArrow) { Do.next(); return accept; }
+            if (e.modifiers.control && e.text == Key.LeftArrow) { Do.previous(); return accept; }
+            if (e.modifiers.control && e.text == Key.UpArrow) { Do.set-volume(min(1, View.volume + 0.05)); return accept; }
+            if (e.modifiers.control && e.text == Key.DownArrow) { Do.set-volume(max(0, View.volume - 0.05)); return accept; }
+            return reject;
+        }
+        key-pressed(e) => {
+            if (View.wizard >= 0) { return reject; }
+            if (e.text == " ") { Do.toggle-play(); return accept; }
+            if (e.text == Key.UpArrow || e.text == Key.DownArrow || e.text == Key.LeftArrow || e.text == Key.RightArrow || e.text == "a" || e.text == "b") {
+                // Up, up, down, down, left, right, left, right, b, a
+                Do.egg(e.text == Key.UpArrow ? "u" : e.text == Key.DownArrow ? "d" : e.text == Key.LeftArrow ? "l" : e.text == Key.RightArrow ? "r" : e.text);
+                return accept;
+            }
+            return reject;
+        }
+
+        // Everything except the player bar and the large view
+        home := Rectangle {
+            opacity: View.full || View.wizard >= 0 ? 0 : 1;
+            visible: self.opacity > 0 && !View.mini && !View.intro-covers;
+            animate opacity { duration: Motion.time(300ms); easing: ease; }
+
+            WindowMoveArea {
+                y: 0;
+                height: 72px;
+                TouchArea { double-clicked => { Do.toggle-maximize(); } }
+            }
+
+            Sidebar {
+                x: 14px;
+                y: 14px;
+                width: 292px;
+                height: parent.height - 136px;
+            }
+
+            main := Rectangle {
+                x: 334px;
+                y: 14px;
+                width: parent.width - 334px - 14px;
+                height: parent.height - 136px;
+
+                HorizontalLayout {
+                    y: 0;
+                    height: 44px;
+                    spacing: 12px;
+                    IconButton {
+                        width: 44px;
+                        height: 44px;
+                        filled: true;
+                        icon: @image-url("icons/back.svg");
+                        label: @tr("Back");
+                        enabled: View.can-go-back;
+                        clicked => { Do.back(); }
+                    }
+                    search := SearchBox {
+                        horizontal-stretch: 1;
+                        max-width: 520px;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    // The sleep timer also shows here how much longer music will play.
+                    Rectangle {
+                        width: View.sleep-text == "" ? 44px : left.preferred-width + 62px;
+                        height: 44px;
+                        border-radius: 22px;
+                        background: View.sleep-text != "" ? View.accent : moon.has-hover ? Theme.hover : Theme.faint;
+                        animate background { duration: Theme.quick; }
+                        accessible-role: button;
+                        accessible-label: @tr("Sleep timer");
+                        accessible-action-default => { moon.clicked(); }
+                        Icon {
+                            x: 12px;
+                            source: @image-url("icons/moon.svg");
+                            tint: View.sleep-text != "" ? Theme.on-accent : #ffffffd8;
+                        }
+                        left := Text {
+                            x: 42px;
+                            text: View.sleep-text;
+                            color: Theme.on-accent;
+                            font-family: Theme.display;
+                            font-size: 16px;
+                        }
+                        moon := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { View.sheet = "sleep"; }
+                        }
+                    }
+                    IconButton {
+                        width: 44px;
+                        height: 44px;
+                        filled: true;
+                        icon: @image-url("icons/settings.svg");
+                        label: @tr("Settings");
+                        active: View.page == Page.settings;
+                        clicked => { Do.go(Page.settings); }
+                    }
+                    // Room for the window buttons
+                    Rectangle { width: 157px; }
+                }
+
+                body := Rectangle {
+                    y: 66px;
+                    height: parent.height - 66px;
+                    if View.notice != "" : Glass {
+                        y: 0;
+                        height: 52px;
+                        width: parent.width - 14px;
+                        x: 0;
+                        border-radius: 24px;
+                        Text {
+                            x: 18px;
+                            width: parent.width - (help.visible ? 190px : 36px);
+                            text: View.notice;
+                            color: Theme.ink;
+                            font-size: 14px;
+                            overflow: elide;
+                        }
+                        help := Rectangle {
+                            visible: !View.offline && (View.player == "missing" || View.player == "key" || View.player == "pair" || View.player == "failed");
+                            x: parent.width - self.width - 10px;
+                            width: 140px;
+                            height: 34px;
+                            Chip {
+                                width: 100%;
+                                text: @tr("Open setup");
+                                active: true;
+                                clicked => { Do.open-wizard(View.player == "pair" ? 2 : 1); }
+                            }
+                        }
+                    }
+                    pages := Rectangle {
+                        y: View.notice != "" ? 66px : 0px;
+                        height: parent.height - self.y;
+                        if View.page == Page.start : StartPage { width: 100%; height: 100%; }
+                        if View.page == Page.collection : CollectionPage { width: 100%; height: 100%; }
+                        if View.page == Page.search : SearchPage { width: 100%; height: 100%; }
+                        if View.page == Page.profile : ProfilePage { width: 100%; height: 100%; }
+                        if View.page == Page.settings : SettingsPage { width: 100%; height: 100%; }
+                        if View.page == Page.recap : RecapPage { width: 100%; height: 100%; }
+                    }
+                }
+            }
+        }
+
+        // In fullscreen, the bar, buttons and mouse cursor disappear once the mouse rests or leaves.
+        watch := TouchArea {
+            property <bool> awake: true;
+            property <bool> shown: !View.cinema || self.awake;
+            property <bool> on-bar: self.has-hover && self.mouse-y > self.height - 122px;
+            function wake() {
+                self.awake = true;
+                rest.restart();
+            }
+            enabled: View.cinema;
+            visible: !View.mini && !View.intro-covers;
+            mouse-cursor: self.shown ? default : none;
+            changed mouse-x => { self.wake(); }
+            changed mouse-y => { self.wake(); }
+            changed enabled => { self.wake(); }
+            double-clicked => { Do.set-cinema(false); }
+            rest := Timer {
+                interval: 2.2s;
+                running: View.cinema && watch.awake;
+                triggered => { if (!watch.on-bar) { watch.awake = false; } }
+            }
+
+            full := Rectangle {
+                y: View.full ? 0px : 24px;
+                height: parent.height - (View.cinema ? 0px : 108px);
+                opacity: View.full ? 1 : 0;
+                visible: self.opacity > 0;
+                animate opacity, y { duration: Motion.time(450ms); easing: Motion.glide; }
+                if !View.cinema : WindowMoveArea {
+                    y: 0;
+                    height: 72px;
+                    TouchArea { double-clicked => { Do.toggle-maximize(); } }
+                }
+                if full.visible : FullView {
+                    width: 100%;
+                    height: 100%;
+                }
+                if !View.cinema : IconButton {
+                    x: 20px;
+                    y: 14px;
+                    width: 44px;
+                    height: 44px;
+                    filled: true;
+                    icon: @image-url("icons/down.svg");
+                    label: @tr("Close large view");
+                    clicked => { View.full = false; }
+                }
+            }
+
+            PlayerBar {
+                visible: View.wizard < 0 && self.opacity > 0;
+                opacity: watch.shown ? 1 : 0;
+                x: 14px;
+                y: parent.height - (watch.shown ? 108px : 84px);
+                width: parent.width - 28px;
+                height: 94px;
+                animate opacity, y { duration: Motion.time(380ms); easing: Motion.glide; }
+            }
+
+            if View.wizard >= 0 : Rectangle {
+                Wizard {
+                    width: 100%;
+                    height: 100%;
+                }
+                WindowMoveArea {
+                    y: 0;
+                    height: 54px;
+                }
+            }
+
+            HorizontalLayout {
+                x: parent.width - self.width - 14px;
+                y: 18px;
+                width: View.cinema || View.wizard >= 0 ? 114px : 153px;
+                height: 36px;
+                spacing: 3px;
+                opacity: watch.shown ? 1 : 0;
+                visible: self.opacity > 0;
+                animate opacity { duration: Motion.time(380ms); easing: Motion.glide; }
+                if !View.cinema && View.wizard < 0 : IconButton {
+                    icon: @image-url("icons/pip.svg");
+                    label: @tr("Mini player");
+                    clicked => { Do.set-mini(true); }
+                }
+                IconButton {
+                    icon: @image-url("icons/minimize.svg");
+                    label: @tr("Minimize");
+                    clicked => { Do.minimize(); }
+                }
+                IconButton {
+                    icon: View.cinema ? @image-url("icons/shrink.svg") : @image-url("icons/maximize.svg");
+                    label: View.cinema ? @tr("Exit full screen") : @tr("Maximize");
+                    clicked => { if (View.cinema) { Do.set-cinema(false); } else { Do.toggle-maximize(); } }
+                }
+                IconButton {
+                    icon: @image-url("icons/close.svg");
+                    label: @tr("Close");
+                    hover-color: #e5484d;
+                    clicked => { Do.close(); }
+                }
+            }
+        }
+    }
+
+    if View.mini : MiniPlayer { }
+
+    if View.menu-open : SongMenu { }
+    if View.lib-menu != "" : LibraryMenu { }
+    if View.sheet != "" : Sheets { }
+
+    // Brief feedback above the player bar
+    toast := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - (View.toast != "" ? 172px : 150px);
+        width: words.preferred-width + 44px;
+        height: 48px;
+        border-radius: 24px;
+        background: View.accent;
+        opacity: View.toast != "" ? 1 : 0;
+        visible: self.opacity > 0 && !View.mini;
+        animate opacity, y { duration: Motion.time(260ms); easing: Motion.glide; }
+        words := Text {
+            text: View.toast;
+            color: Theme.on-accent;
+            font-size: 15px;
+            font-weight: 700;
+        }
+    }
+
+    // The wizard doesn't have the line above the page, but without internet you can't get any further there either.
+    if View.offline && View.wizard >= 0 : Rectangle {
+        y: 12px;
+        width: alert.preferred-width + 40px;
+        height: 36px;
+        border-radius: 18px;
+        background: View.accent;
+        alert := Text {
+            text: View.notice;
+            color: Theme.on-accent;
+            font-size: 14px;
+            font-weight: 700;
+        }
+    }
+
+    if View.intro : Intro {
+        width: 100%;
+        height: 100%;
+        done => { View.intro = false; }
+    }
+}
+
+export component Tray inherits SystemTrayIcon {
+    in property <bool> playing;
+    in property <bool> permaplay;
+    in property <string> song;
+    callback show-window();
+    callback toggle-play();
+    callback next();
+    callback toggle-permaplay();
+    in property <bool> mini;
+    callback toggle-mini();
+    callback quit();
+    icon: @image-url("icons/app-small.svg");
+    title: "Neverhush";
+    tooltip: root.song == "" ? "Neverhush" : root.song;
+    clicked => { root.show-window(); }
+    Menu {
+        MenuItem {
+            title: root.playing ? @tr("Pause") : @tr("Play");
+            activated => { root.toggle-play(); }
+        }
+        MenuItem {
+            title: @tr("Next song");
+            activated => { root.next(); }
+        }
+        MenuItem {
+            title: "Permaplay";
+            checkable: true;
+            checked: root.permaplay;
+            activated => { root.toggle-permaplay(); }
+        }
+        MenuItem {
+            title: @tr("Mini player");
+            checkable: true;
+            checked: root.mini;
+            activated => { root.toggle-mini(); }
+        }
+        MenuSeparator { }
+        MenuItem {
+            title: @tr("Open Neverhush");
+            activated => { root.show-window(); }
+        }
+        MenuItem {
+            title: @tr("Quit");
+            activated => { root.quit(); }
+        }
+    }
+}

@@ -1,0 +1,15 @@
+{
+  "neverhush_mb": 27,
+  "soloist_mb": 81,
+  "neverhush_cpu": 0.2,
+  "soloist_cpu": 0.1,
+  "size": 9,
+  "date": "2026-12-29",
+  "version": "0.2.0",
+  "machine": [
+    "AMD Ryzen 7 7800X3D",
+    "32 GB DDR5-6000",
+    "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "Windows 11 Pro 25H2 (26200)"
+  ]
+}

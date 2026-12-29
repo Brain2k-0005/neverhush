@@ -1,0 +1,159 @@
+import { View, Motion, Spectrum, Wordmark } from "base.slint";
+
+struct Letter {
+    image: image,
+    x: float,
+    width: float,
+    // When the letter pops up. Zero: belongs to the "nh" and is there from the start.
+    at: float,
+}
+
+/// The intro at startup: n and h find each other, the headphones drop onto them and get stretched wide while the name
+/// writes itself out.
+/// Dimensions in wordmark units (549,6 wide).
+export component Intro inherits Rectangle {
+    callback done();
+    private property <float> t: View.intro-time;
+    private property <length> unit: min(root.width * 0.58, 720px) / 549.6;
+    private property <length> left: (root.width - root.unit * 549.6) / 2;
+    private property <length> top: (root.height - root.unit * 102.6) / 2;
+    private property <float> open: root.springy((root.t - 1.24) / 0.56);
+    /// Each ear cup slides outwards this far, until the whole word fits in between.
+    private property <float> stretch: 204.5 * root.open;
+    // Bump into each other very gently.
+    private property <float> meet: Motion.ease-out(root.span(root.t / 0.4)) + 0.02 * root.bump((root.t - 0.3) / 0.2);
+    private property <float> landed: root.t - 0.68;
+    // Nods on landing and once more to the beat.
+    private property <float> nod: 9 * root.bump(root.landed / 0.22) + 6 * root.bump((root.landed - 0.3) / 0.22) + 5 * root.bump((root.t - 2.12) / 0.2);
+    private property <float> leaving: root.span((root.t - 2.6) / 0.35);
+    private property <[Letter]> letters: [
+        { image: @image-url("icons/intro/e1.svg"), x: 61.1, width: 71.1, at: 1.36 },
+        { image: @image-url("icons/intro/v.svg"), x: 123.6, width: 77.6, at: 1.42 },
+        { image: @image-url("icons/intro/e2.svg"), x: 184.3, width: 68.6, at: 1.48 },
+        { image: @image-url("icons/intro/r.svg"), x: 245.0, width: 58.0, at: 1.54 },
+        { image: @image-url("icons/intro/u.svg"), x: 367.6, width: 70.1, at: 1.6 },
+        { image: @image-url("icons/intro/s.svg"), x: 428.4, width: 57.4, at: 1.66 },
+        { image: @image-url("icons/intro/h2.svg"), x: 476.7, width: 72.9, at: 1.72 },
+    ];
+
+    pure function span(p: float) -> float { return max(0, min(1, p)); }
+    pure function bump(p: float) -> float { return p <= 0 || p >= 1 ? 0 : sin(p * 180deg); }
+    /// Overshoots the target a little and comes back.
+    pure function springy(p: float) -> float {
+        return p <= 0 ? 0 : p >= 1 ? 1 : 1 + 2.4 * (p - 1) * (p - 1) * (p - 1) + 1.4 * (p - 1) * (p - 1);
+    }
+
+
+
+    // The same background as in the app: at the end only the UI seems to fade in.
+    Rectangle {
+        background: #0b0912;
+        opacity: 1 - root.leaving;
+        visible: !View.intro-covers;
+        Image {
+            width: 100%;
+            height: 100%;
+            image-fit: fill;
+            source: View.backdrop-flip ? View.backdrop-b : View.backdrop-a;
+        }
+    }
+
+    // Sound bars on both ear cups
+    for side in [-1, 1] : Rectangle {
+        for i in 4 : Rectangle {
+            private property <float> beat: root.bump((root.landed - i * 0.05) / 0.3) + 0.75 * root.bump((root.landed - 0.3 - i * 0.05) / 0.3) + root.bump((root.t - 2.12 - i * 0.05) / 0.3);
+            width: 9 * root.unit;
+            height: (8 + (88 - i * 18) * self.beat) * root.unit;
+            x: root.width / 2 + side * (130 + i * 16 + root.stretch) * root.unit - self.width / 2;
+            y: root.height / 2 + 14 * root.unit - self.height / 2;
+            border-radius: self.width / 2;
+            background: Spectrum.at(side < 0 ? 0.45 - i * 0.14 : 0.55 + i * 0.14);
+            opacity: min(1, self.beat * 3);
+            visible: self.beat > 0.01;
+        }
+    }
+
+    if root.t < 2.08 : Rectangle {
+        for letter in root.letters : Image {
+            private property <float> p: (root.t - letter.at) / 0.34;
+            source: letter.image;
+            width: letter.width * root.unit;
+            height: 102.6 * root.unit;
+            x: root.left + letter.x * root.unit;
+            y: root.top + 58 * (1 - root.springy(self.p)) * root.unit;
+            opacity: root.span(self.p * 3);
+            visible: self.p > 0;
+        }
+        Image {
+            source: @image-url("icons/intro/n.svg");
+            width: 73 * root.unit;
+            height: 102.6 * root.unit;
+            x: root.left + (206 * (1 - root.open) - 320 * (1 - root.meet)) * root.unit;
+            y: root.top + root.nod * root.unit;
+            opacity: root.span(root.t / 0.16);
+        }
+        Image {
+            source: @image-url("icons/intro/h1.svg");
+            width: 75.5 * root.unit;
+            height: 102.6 * root.unit;
+            x: root.left + (301 - 30 * (1 - root.open) + 320 * (1 - root.meet)) * root.unit;
+            y: root.top + root.nod * root.unit;
+            opacity: root.span(root.t / 0.16);
+        }
+    }
+    // The finished word as one image, otherwise the overlaps would be visible while fading out.
+    if root.t >= 2.08 : Wordmark {
+        size: 102.6 * root.unit;
+        x: root.left;
+        y: root.top + root.nod * root.unit;
+        opacity: 1 - root.leaving;
+    }
+
+    // The headphones: two halves that move apart with n and h, and the stretched headband in between.
+    phones := Rectangle {
+        private property <float> fall: root.span((root.t - 0.36) / 0.32);
+        private property <length> size: round(251 * root.unit / 1phx) * 1phx;
+        private property <length> pull: round(root.stretch * root.unit / 1phx) * 1phx;
+        private property <length> middle: round(root.width / 2 / 1phx) * 1phx;
+        private property <length> high: round((root.height / 2 - 142 * root.unit + (root.nod - 210 * (1 - self.fall * self.fall)) * root.unit) / 1phx) * 1phx;
+        private property <float> alpha: root.span(self.fall * 4) * (1 - root.leaving);
+        visible: self.alpha > 0;
+        Image {
+            source: @image-url("icons/intro/phones-left.svg");
+            colorize: View.accent;
+            width: phones.size / 2;
+            height: phones.size;
+            x: phones.middle - phones.pull - self.width;
+            y: phones.high;
+            opacity: phones.alpha;
+        }
+        Image {
+            source: @image-url("icons/intro/phones-right.svg");
+            colorize: View.accent;
+            width: phones.size / 2;
+            height: phones.size;
+            x: phones.middle + phones.pull;
+            y: phones.high;
+            opacity: phones.alpha;
+        }
+        // The halftones at the top and bottom edge as on the arcs, otherwise you see a small step there.
+        private property <float> upper: phones.size * 0.1903 / 1phx;
+        private property <float> lower: phones.size * 0.2539 / 1phx;
+        for row in [
+            { y: floor(phones.upper), height: 1, alpha: ceil(phones.upper) - phones.upper },
+            { y: ceil(phones.upper), height: floor(phones.lower) - ceil(phones.upper), alpha: 1 },
+            { y: floor(phones.lower), height: 1, alpha: phones.lower - floor(phones.lower) },
+        ] : Rectangle {
+            background: View.accent;
+            x: phones.middle - phones.pull;
+            y: phones.high + row.y * 1phx;
+            width: phones.pull * 2;
+            height: row.height * 1phx;
+            visible: phones.pull > 0;
+            opacity: phones.alpha * row.alpha;
+        }
+    }
+
+    // If you're in a hurry, click.
+    TouchArea { clicked => { root.done(); } }
+}

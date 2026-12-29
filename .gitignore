@@ -1,0 +1,5 @@
+# Soloist must not be redistributed, and this is where the key and the Spotify session are stored
+/.soloist/
+/tools/soloist/
+/target/
+/downloads/

@@ -1,0 +1,129 @@
+// Mini player: the window itself, small and always on top. The size is also in `src/app/extras.rs`.
+
+import { View, Do, Theme, Motion, Icon, IconButton, RoundPlay, Slider, Cover } from "base.slint";
+
+export component MiniPlayer inherits Rectangle {
+    // Everything that isn't a button moves the window.
+    over := TouchArea {
+        WindowMoveArea {
+            TouchArea {
+                double-clicked => { Do.set-mini(false); }
+            }
+        }
+        Cover {
+            x: 14px;
+            y: 14px;
+            size: 100px;
+            source: View.cover-large;
+        }
+        // Hovering over the cover leads back to the large window.
+        Rectangle {
+            x: 14px;
+            y: 14px;
+            width: 100px;
+            height: 100px;
+            big := IconButton {
+                width: 44px;
+                height: 44px;
+                icon: @image-url("icons/expand.svg");
+                icon-size: 22px;
+                label: @tr("Large window");
+                background: self.has-hover ? #0c0a14e0 : #0c0a14a0;
+                opacity: over.has-hover ? 1 : 0;
+                animate opacity { duration: Theme.quick; }
+                clicked => { Do.set-mini(false); }
+            }
+        }
+
+        Text {
+            x: 128px;
+            y: 13px;
+            width: parent.width - 128px - (over.has-hover ? 46px : 16px);
+            text: View.title == "" ? @tr("Nothing playing yet") : View.title;
+            color: Theme.ink;
+            font-size: 15px;
+            font-weight: 700;
+            overflow: elide;
+        }
+        // There is no other room for messages, they briefly appear in place of the artist.
+        Text {
+            x: 128px;
+            y: 34px;
+            width: parent.width - 128px - (over.has-hover ? 46px : 16px);
+            text: View.toast != "" ? View.toast : View.artist;
+            color: View.toast != "" ? Theme.glow : Theme.soft;
+            font-size: 13px;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            x: 122px;
+            y: 55px;
+            width: parent.width - 122px - 10px;
+            height: 42px;
+            alignment: space-between;
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: View.liked ? @image-url("icons/heart-full.svg") : @image-url("icons/heart.svg");
+                    active: View.liked;
+                    enabled: View.can-like;
+                    label: View.liked ? @tr("Remove from Liked Songs") : @tr("Add to Liked Songs");
+                    clicked => { Do.quick-like(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: @image-url("icons/prev.svg");
+                    label: @tr("Previous song");
+                    clicked => { Do.previous(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                RoundPlay {
+                    size: 38px;
+                    playing: View.playing;
+                    clicked => { Do.toggle-play(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: @image-url("icons/next.svg");
+                    label: @tr("Next song");
+                    clicked => { Do.next(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: @image-url("icons/permaplay.svg");
+                    icon-size: 23px;
+                    active: View.permaplay;
+                    label: "Permaplay";
+                    clicked => { Do.toggle-permaplay(); }
+                }
+            }
+        }
+        Slider {
+            x: 128px;
+            y: 101px;
+            width: parent.width - 128px - 16px;
+            value: View.progress;
+            label: @tr("Position in song");
+            changed(v) => { Do.seek(v); }
+        }
+        if over.has-hover : IconButton {
+            x: parent.width - 36px;
+            y: 6px;
+            width: 30px;
+            height: 30px;
+            icon: @image-url("icons/close.svg");
+            icon-size: 14px;
+            label: @tr("Close");
+            hover-color: #e5484d;
+            clicked => { Do.close(); }
+        }
+    }
+}
