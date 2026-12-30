@@ -1,4 +1,9 @@
 [
+{"version": "0.2.7",
+ "en": ["The ideas in the DJ window fit in every language"],
+ "de": ["Die Vorschläge im DJ-Fenster passen jetzt in jeder Sprache"],
+ "es": ["Las ideas de la ventana del DJ caben en todos los idiomas"],
+ "fr": ["Les idées de la fenêtre du DJ tiennent dans toutes les langues"]},
 {"version": "0.2.6",
  "en": ["Suggestions appear while you type into the search box", "Follow artists and find them in your library", "Rename, show or delete your playlists and save other people's", "Your saved podcast episodes have their own list", "A clearer glass look", "Spotify's DJ is on the start page and in the bar below, with a small window for your wishes", "Give your playlists their own picture", "Audiobooks, in countries where Spotify offers them", "New versions show up at the top right as soon as they are ready", "“What's new” lists the changes of the last versions"],
  "de": ["Beim Tippen in die Suche erscheinen sofort Vorschläge", "Künstlern folgen und sie in der Bibliothek wiederfinden", "Eigene Playlists umbenennen, zeigen oder löschen und fremde speichern", "Gespeicherte Podcast-Folgen haben eine eigene Liste", "Klarerer Glas-Look", "Spotifys DJ ist auf der Startseite und unten in der Leiste, mit einem kleinen Fenster für deine Wünsche", "Eigene Bilder für deine Playlists", "Hörbücher, in Ländern, in denen Spotify sie anbietet", "Neue Versionen melden sich oben rechts, sobald sie bereit sind", "„Was ist neu“ zeigt die Änderungen der letzten Versionen"],
