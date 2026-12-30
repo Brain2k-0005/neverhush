@@ -1005,6 +1005,25 @@ export component SettingsPage inherits ScrollView {
         Section {
             title: @tr("About Neverhush");
             Setting {
+                title: @tr("Automatic updates");
+                text: View.update-text != "" ? View.update-text : View.updates-itself ? @tr("Downloads new versions from GitHub in the background and installs them when you quit.") : @tr("Asks GitHub about new versions and tells you about them.");
+                HorizontalLayout {
+                    spacing: 14px;
+                    if View.new-version != "" : TextButton {
+                        text: View.update-ready ? @tr("Restart now") : @tr("Download");
+                        clicked => { Do.update-now(); }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Switch {
+                            on: View.auto-update;
+                            label: @tr("Automatic updates");
+                            toggled(on) => { Do.set-auto-update(on); }
+                        }
+                    }
+                }
+            }
+            Setting {
                 title: @tr("Something not working?");
                 text: @tr("Copies the version, player status and last crash. Your songs, account and keys are not included.");
                 TextButton {

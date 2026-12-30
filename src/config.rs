@@ -36,6 +36,10 @@ pub struct Settings {
     /// Minutes of quiet after a manual pause. 0 means: until someone presses play.
     pub hold_minutes: u16,
     pub close_to_tray: bool,
+    /// Look for new versions, and on Windows install them.
+    pub auto_update: bool,
+    /// The version that ran last.
+    pub version: String,
     /// Programs the music makes way for (lowercase, without .exe). Permaplay ignores all others.
     pub yields_to: Vec<String>,
     /// Last played playlist or album, so that Permaplay can continue after a restart.
@@ -92,6 +96,8 @@ impl Default for Settings {
             hold_minutes: 10,
             // Some Linux desktops show no icons next to the clock, then the window would simply be gone.
             close_to_tray: !cfg!(target_os = "linux"),
+            auto_update: true,
+            version: String::new(),
             yields_to: Vec::new(),
             last_context: None,
             last_track: None,

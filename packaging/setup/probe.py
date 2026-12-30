@@ -1,8 +1,9 @@
 """Only for the build machine: clicks through the Windows installer in every language and takes a picture of each page.
 
-Then checks updating while Neverhush runs, and removing it: probe.py <installer> <picture folder>
+Then checks updating while Neverhush runs, and removing it: probe.py <installer> <picture folder> [<trial build>]
+With a trial build, Neverhush also has to update itself, from a server on this machine and signed with a throwaway key.
 """
-import ctypes, os, pathlib, subprocess, sys, time, winreg
+import ctypes, functools, hashlib, http.server, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, winreg
 from ctypes import wintypes
 from PIL import ImageGrab
 
@@ -126,11 +127,76 @@ assert running()
 (app / "README.txt").write_text("old")
 code = subprocess.run([setup, "/VERYSILENT", "/TASKS=desktop"], timeout=120).returncode
 check("silent update", code == 0 and (app / "README.txt").read_text("utf-8") != "old")
-check("the old copy was ended", not running())
+check("it runs again afterwards", bool(wait(running, 10)))
 check("desktop icon on request", links[1].is_file())
-subprocess.Popen([app / "Neverhush.exe"])
-check("starts after the update", bool(wait(running, 10)))
 time.sleep(3)
+
+if len(sys.argv) > 3:
+    print("== Neverhush updates itself")
+    exe, folder = app / "Neverhush.exe", data / "update"
+    end = lambda: (subprocess.run(["taskkill", "/f", "/im", "Neverhush.exe"], capture_output=True), wait(lambda: not running(), 10), time.sleep(1))
+    sum_of = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+    new = sum_of(exe)
+    web = pathlib.Path(tempfile.mkdtemp())
+    shutil.copy(setup, web / "Neverhush-Setup.exe")
+    bash = r"C:\Program Files\Git\bin\bash.exe"
+    sh = lambda line: subprocess.run([bash, "-c", line], check=True, capture_output=True, text=True).stdout.strip()
+    at = web.as_posix()
+    sh(f"openssl genpkey -algorithm ed25519 -out '{at}/key.pem'")
+    public = sh(f"openssl pkey -in '{at}/key.pem' -pubout -outform DER | tail -c 32 | xxd -p -c 32")
+    sign = lambda version: sh(f"bash packaging/sign.sh {version} '{at}/key.pem' '{at}/Neverhush-Setup.exe' '{at}'")
+    quiet = type("Quiet", (http.server.SimpleHTTPRequestHandler,), {"log_message": lambda *a: None})
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(quiet, directory=at))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    env = os.environ | {"NEVERHUSH_UPDATE": f"http://127.0.0.1:{server.server_port}", "NEVERHUSH_REAL": "1"}
+
+    def trial(script, key=public):
+        """Puts the trial build in the place of the installed program and lets it run."""
+        end()
+        shutil.copy(sys.argv[3], exe)
+        return subprocess.Popen([exe], env=env | {"NEVERHUSH_UPDATE_KEY": key, "NEVERHUSH_DEMO": script})
+
+    def fresh():
+        end()
+        shutil.rmtree(folder, ignore_errors=True)
+
+    replaced = lambda: exe.exists() and sum_of(exe) == new
+
+    sign("99.0.0")
+    fresh(); trial("8 quit").wait(60)
+    check("closing installs the update", bool(wait(replaced, 60)))
+    time.sleep(4)
+    check("and leaves Neverhush closed", not running())
+
+    fresh(); trial("8 restart 9").wait(60)
+    check("restarting installs the update", bool(wait(replaced, 60)))
+    check("and opens Neverhush again", bool(wait(running, 30)))
+
+    fresh(); trial("60"); check("downloads in the background", bool(wait((folder / "update.json").is_file, 20)))
+    # As if the computer had been switched off: the next start has to install it.
+    end(); trial("60")
+    check("the next start catches up", bool(wait(replaced, 60)))
+    check("and Neverhush opens", bool(wait(running, 30)))
+
+    time.sleep(3); end(); time.sleep(32)
+    for n in (2, 3):
+        p = trial("5 quit"); p.wait(60); time.sleep(12)
+        print("tried", (folder / "tried").read_text().split() if (folder / "tried").exists() else None, "replaced", replaced())
+        time.sleep(22)
+    check("gives up after two tries", (folder / "tried").read_text().split() == ["99.0.0"] * 2 and not replaced())
+
+    fresh(); trial("8 quit", "00" * 32).wait(60); time.sleep(3)
+    check("ignores someone else's signature", not folder.exists() and not replaced())
+    with open(web / "Neverhush-Setup.exe", "r+b") as f:
+        f.seek(5000); f.write(b"changed")
+    fresh(); trial("8 quit").wait(60); time.sleep(3)
+    check("ignores a changed installer", not folder.exists() and not replaced())
+    sign("0.0.1")
+    fresh(); trial("8 quit").wait(60); time.sleep(3)
+    check("ignores an older version", not folder.exists() and not replaced())
+    fresh()
+    subprocess.run([setup, "/VERYSILENT", "/OPEN=1"], timeout=120)
+    check("opens on request", bool(wait(running, 15)))
 
 print("== remove while it runs")
 subprocess.run([app / "unins000.exe", "/VERYSILENT"], timeout=120)

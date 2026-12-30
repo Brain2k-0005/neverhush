@@ -1,12 +1,22 @@
 #!/bin/bash
 # Publishes the website and the packages: publish.sh <version>, for example 0.2.0.
 # Without a version only the website is updated, the downloads stay.
+# The secret key for updates is only on the developer's computer: without it, or with a copy of this repository,
+# nobody can sign anything that Neverhush would install by itself.
 # Needs GH_TOKEN and the finished packages in downloads/. Website and downloads live in their own repository.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=Brain2k-0005/neverhush-download; load="https://github.com/$repo/releases/latest/download"
 site=https://neverhush.com
+key=${NEVERHUSH_KEY:-$HOME/.neverhush-release/update-key.pem}
 packs=(Neverhush-Setup.exe Neverhush-Mac.dmg Neverhush-Linux.deb Neverhush-Linux.tar.gz)
+if [ -n "${1:-}" ]; then
+  # What Neverhush asks for when it looks for updates.
+  bash packaging/sign.sh "$1" "$key" downloads/Neverhush-Setup.exe downloads
+  own=$(openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | xxd -p -c 32)
+  grep -q "$own" src/update.rs || { echo "this key doesn't belong to the program"; exit 1; }
+  packs+=(update.json update.sig)
+fi
 dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
 login() { git -C "$dir" -c credential.helper= -c credential.helper='!f(){ echo username=Brain2k-0005; echo "password=$GH_TOKEN"; };f' "$@"; }
 login clone -q "https://github.com/$repo.git" . 2>/dev/null

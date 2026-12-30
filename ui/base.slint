@@ -261,6 +261,12 @@ export global View {
     in property <string> redirect;
     in-out property <string> client-id;
     in property <bool> close-to-tray;
+    in property <bool> auto-update;
+    /// Does Neverhush install new versions itself? Otherwise it only points to the website.
+    in property <bool> updates-itself;
+    in property <string> new-version;
+    in property <bool> update-ready;
+    out property <string> update-text: root.new-version == "" ? "" : root.update-ready ? @tr("Version {} is ready. It installs when you quit Neverhush.", root.new-version) : @tr("Version {} is available.", root.new-version);
     in property <[SoundApp]> sound-apps;
 
     in property <string> trouble;
@@ -314,6 +320,8 @@ export global Do {
     callback open-portal();
     callback copied();
     callback set-close-to-tray(bool);
+    callback set-auto-update(bool);
+    callback update-now();
     callback set-yields(string, bool);
     callback egg(string);
     callback filter(string);

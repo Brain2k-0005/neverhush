@@ -38,7 +38,7 @@
   "offline": "Läuft Neverhush auch ohne Internet?",
   "offline_text": "Nein. Die Musik kommt live von Spotify, offline spielt nichts. Bricht die Verbindung ab, zeigt Neverhush das oben im Fenster an.",
   "data": "Was passiert mit meinen Daten?",
-  "data_text": "Neverhush hat keinen eigenen Server und wertet nichts aus. Es spricht nur mit Spotify, alles andere bleibt auf deinem Rechner. Genaueres steht unter <a href=\"privacy.txt\">Datenschutz und Bedingungen</a>.",
+  "data_text": "Neverhush hat keinen eigenen Server und wertet nichts aus. Es spricht mit Spotify und fragt bei GitHub nach Updates, alles andere bleibt auf deinem Rechner. Genaueres steht unter <a href=\"privacy.txt\">Datenschutz und Bedingungen</a>.",
   "help": "Etwas klappt nicht",
   "help_text": "In den Einstellungen unter „Über Neverhush“ kopierst du einen kurzen Bericht ohne persönliche Daten. Schick ihn dem, von dem du den Link hast.",
   "legal": "Neverhush ist ein privates Projekt. Es gehört nicht zu Spotify und wird von Spotify nicht unterstützt. Spotify ist eine Marke von Spotify AB. <a href=\"privacy.txt\">Datenschutz und Bedingungen</a>",

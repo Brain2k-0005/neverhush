@@ -79,7 +79,7 @@ impl App {
             post(move |a| {
                 a.syncing = false;
                 // Our own changes that are still in flight take precedence.
-                if Arc::ptr_eq(&a.api, &api) && api.has_login() && a.moves.is_empty() && a.changing.is_empty() {
+                if a.is_current(&api) && a.moves.is_empty() && a.changing.is_empty() {
                     a.synced(news);
                 }
             });
@@ -122,7 +122,7 @@ impl App {
             // Errors don't matter here, the list from last time is already visible.
             if let Ok((first, total)) = api.tracks(LIKES, 0) {
                 post(move |a| {
-                    if a.open.uri == LIKES && Arc::ptr_eq(&a.api, &api) {
+                    if a.open.uri == LIKES && a.is_current(&api) {
                         a.renew_likes(&first, total);
                     }
                 });
@@ -167,7 +167,7 @@ impl App {
             };
             let result = read();
             post(move |a| {
-                if a.open.uri != uri {
+                if a.open.uri != uri || !a.is_current(&api) {
                     return;
                 }
                 a.open.loading = false;

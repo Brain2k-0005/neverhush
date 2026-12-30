@@ -24,6 +24,7 @@ mod rows;
 mod smart;
 mod soloist;
 mod spotify;
+mod update;
 #[cfg_attr(unix, path = "unix/window.rs")]
 mod window;
 
@@ -41,6 +42,9 @@ fn main() -> Result<(), slint::PlatformError> {
     config::make_data_dir(&dir);
     report::watch(&dir);
     let settings = config::Settings::load(&dir);
+    if update::catch_up(&dir, settings.auto_update) {
+        return Ok(());
+    }
 
     let ui = AppWindow::new()?;
     let tray = Tray::new()?;
@@ -51,6 +55,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let listener = audio::Listener::start(|apps| post(move |a| a.on_sound(apps)));
     let remote = soloist::start(dir.clone(), settings.sound.clone(), |event| post(move |a| a.on_event(event)));
     let last_word = remote.clone();
+    let folder = dir.clone();
     audio::connect(remote.clone());
     App::start(ui, tray, dir, settings, remote, listener);
     post(|a| {
@@ -70,6 +75,7 @@ fn main() -> Result<(), slint::PlatformError> {
     last_word.cmd("pause");
     std::thread::sleep(std::time::Duration::from_millis(200));
     soloist::stop();
+    update::finish(&folder);
     Ok(())
 }
 

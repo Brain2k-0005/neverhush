@@ -1151,3 +1151,27 @@ msgstr "Le quota Spotify de ton ID d'application est épuisé pour l'instant, ç
 
 msgid "{} Neverhush then carries on by itself."
 msgstr "{} Neverhush continuera alors tout seul."
+
+msgid "Version {} is ready. It installs when you quit Neverhush."
+msgstr "La version {} est prête. Elle s'installe quand tu quittes Neverhush."
+
+msgid "Version {} is available."
+msgstr "La version {} est disponible."
+
+msgid "Automatic updates"
+msgstr "Mises à jour automatiques"
+
+msgid "Downloads new versions from GitHub in the background and installs them when you quit."
+msgstr "Télécharge les nouvelles versions depuis GitHub en arrière-plan et les installe à la fermeture."
+
+msgid "Asks GitHub about new versions and tells you about them."
+msgstr "Demande à GitHub s'il y a de nouvelles versions et te prévient."
+
+msgid "Restart now"
+msgstr "Redémarrer"
+
+msgid "Download"
+msgstr "Télécharger"
+
+msgid "Neverhush is now on version {}."
+msgstr "Neverhush est passé à la version {}."

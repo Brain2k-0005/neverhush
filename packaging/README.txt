@@ -71,6 +71,14 @@ NOT YET AVAILABLE ON MAC AND LINUX
 - Linux: keys that work everywhere need X11, they don't work on Wayland.
 
 
+UPDATES
+
+On Windows, Neverhush updates itself: it downloads new versions in the
+background and installs them when you quit. On Mac and Linux it tells you when
+there is a new one, then install it over the old one as before. You can switch
+this off in the settings under "About Neverhush".
+
+
 SOMETHING ISN'T WORKING?
 
 Settings, "About Neverhush", "Copy report". Send the text to the person who

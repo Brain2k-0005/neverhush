@@ -180,7 +180,7 @@ impl Api {
     }
 
     pub fn has_login(&self) -> bool {
-        (!self.client_id.is_empty() && self.file.is_file()) || self.base != API
+        (!self.client_id.is_empty() && self.file.is_file()) || (self.base != API && self.token.lock().unwrap().is_some())
     }
 
     pub fn can_edit(&self) -> bool {

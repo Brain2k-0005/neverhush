@@ -153,15 +153,26 @@ Name: "{autodesktop}\Neverhush"; Filename: "{app}\Neverhush.exe"; Tasks: desktop
 
 [Run]
 Filename: "{app}\Neverhush.exe"; Description: "{cm:Start}"; Flags: nowait postinstall skipifsilent
+; Neverhush updates itself without a visible installer. If it was running or asked for it, it opens again afterwards.
+Filename: "{app}\Neverhush.exe"; Flags: nowait skipifnotsilent; Check: OpenAgain
 
 [Code]
+var
+  WasRunning: Boolean;
+
+function OpenAgain: Boolean;
+begin
+  Result := WasRunning or (ExpandConstant('{param:OPEN|0}') = '1');
+end;
+
 procedure EndNeverhush;
 var
   Code: Integer;
 begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im Neverhush.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   // The player ends together with Neverhush, but needs a moment to let go of its files.
-  if Code = 0 then Sleep(1000);
+  WasRunning := Code = 0;
+  if WasRunning then Sleep(1000);
 end;
 
 // There is no summary page, so the last page before the installation says what the button does.

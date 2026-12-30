@@ -32,7 +32,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: Neverhush-Setup, path: Neverhush-Setup.exe }
       - name: Click through it, update, remove
-        run: pip install -q pillow && python packaging/setup/probe.py Neverhush-Setup.exe pictures
+        run: |
+          gh run download "$RUN" -n trial-windows -D trial
+          pip install -q pillow && python packaging/setup/probe.py Neverhush-Setup.exe pictures trial/neverhush.exe
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: setup-windows, path: pictures, if-no-files-found: ignore }

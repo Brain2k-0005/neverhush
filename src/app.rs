@@ -4,6 +4,7 @@
 use crate::audio::{self, Listener};
 use crate::config::{Look, STANDARD, Settings};
 use crate::hotkeys::Hotkeys;
+use crate::update::{self, News as Update, Updater};
 use crate::kept::{Kept, Songs, renewed};
 use crate::lang::{self, fill, tr};
 use crate::cover::{self, Kind};
@@ -126,6 +127,7 @@ pub struct App {
     tray: Tray,
     dir: PathBuf,
     settings: Settings,
+    updater: Updater,
     remote: Remote,
     listener: Listener,
     api: Arc<Api>,
@@ -235,6 +237,8 @@ fn or_directly(started: Result<(), Error>, player: Option<Remote>, uri: &str) ->
 /// Names under which the library and the start page are kept.
 const LIBRARY: &str = "library";
 const START: &str = "start";
+/// Whose lists these are.
+const OWNER: &str = "owner";
 
 /// Everything for the shelves on the start page: heard recently, played often, saved albums and podcasts.
 type StartPage = (Vec<Collection>, Vec<Collection>, [Vec<Collection>; 2]);
@@ -303,10 +307,12 @@ impl App {
         };
         let members = Members::load(&dir);
         let kept = Kept::new(&dir);
+        let updater = Updater::start(&dir, settings.auto_update, |news| post(move |a| a.show_update(news)));
         let mut app = App {
             ui,
             tray,
             dir,
+            updater,
             remote,
             listener,
             api,
@@ -369,6 +375,7 @@ impl App {
             settings,
         };
         app.bind();
+        app.note_version();
         app.show_look(false);
         app.apply_hotkeys();
         app.set_permaplay(app.settings.permaplay);
@@ -400,6 +407,8 @@ impl App {
         v.set_redirect(REDIRECT.into());
         v.set_client_id((&self.settings.client_id).into());
         v.set_close_to_tray(self.settings.close_to_tray);
+        v.set_auto_update(self.settings.auto_update);
+        v.set_updates_itself(update::possible());
         v.set_version(env!("CARGO_PKG_VERSION").into());
         v.set_player_signed(crate::soloist::SIGNED);
         v.set_hotkeys_possible(crate::hotkeys::possible());
@@ -453,6 +462,8 @@ impl App {
         d.on_save_key(|key| post(move |a| a.save_key(&key)));
         d.on_finish(|| post(App::finish_wizard));
         d.on_copied(|| post(|a| a.toast(tr("Copied"))));
+        d.on_set_auto_update(|on| post(move |a| a.set_auto_update(on)));
+        d.on_update_now(|| post(App::update_now));
         d.on_set_close_to_tray(|on| post(move |a| a.set_close_to_tray(on)));
         d.on_set_yields(|app, on| post(move |a| a.set_yields(&app, on)));
         d.on_egg(|what| post(move |a| a.egg(&what)));
@@ -1724,6 +1735,56 @@ impl App {
         self.view().set_close_to_tray(on);
     }
 
+    // ---- Updates ----
+
+    fn set_auto_update(&mut self, on: bool) {
+        self.settings.auto_update = on;
+        self.settings.save(&self.dir);
+        self.updater.set(on);
+        let v = self.view();
+        v.set_auto_update(on);
+        if !on {
+            v.set_new_version(SharedString::default());
+        }
+    }
+
+    fn show_update(&mut self, news: Update) {
+        // Switched off while it was still looking?
+        if !self.settings.auto_update {
+            return;
+        }
+        let (version, ready) = match news {
+            Update::Ready(version) => (version, true),
+            Update::Available(version) => (version, false),
+        };
+        self.view().set_new_version(version.into());
+        self.view().set_update_ready(ready);
+    }
+
+    /// Either restarts with the new version or opens the page where it can be downloaded.
+    fn update_now(&mut self) {
+        if self.view().get_update_ready() {
+            update::restart_afterwards();
+            let _ = slint::quit_event_loop();
+        } else {
+            let code = lang::current();
+            window::browse(&if code == "en" { "https://neverhush.com/#en".to_string() } else { format!("https://neverhush.com/{code}/") });
+        }
+    }
+
+    /// After an update, says so once.
+    fn note_version(&mut self) {
+        let own = env!("CARGO_PKG_VERSION");
+        if self.settings.version == own {
+            return;
+        }
+        if !self.settings.version.is_empty() {
+            self.toast(&fill("Neverhush is now on version {}.", &[&own]));
+        }
+        self.settings.version = own.into();
+        self.settings.save(&self.dir);
+    }
+
     // ---- Pages ----
 
     fn visit(&mut self, place: Place) {
@@ -1986,7 +2047,7 @@ impl App {
         let o = &self.open;
         let kind = split_uri(&o.uri).map_or("", |u| u.0);
         let unsettled = !self.moves.is_empty() || self.moving || self.changing.contains(&o.uri);
-        if !matches!(kind, "playlist" | "album" | "likes") || o.tracks.is_empty() || unsettled {
+        if !self.api.has_login() || !matches!(kind, "playlist" | "album" | "likes") || o.tracks.is_empty() || unsettled {
             return;
         }
         let songs = Songs { snapshot: o.snapshot.clone(), total: o.total, tracks: o.tracks.clone() };
@@ -2139,7 +2200,11 @@ impl App {
             } else {
                 api.pages(&uri, have, pages)
             };
-            post(move |a| a.show_page(&uri, page));
+            post(move |a| {
+                if a.is_current(&api) {
+                    a.show_page(&uri, page);
+                }
+            });
         });
     }
 
@@ -2337,10 +2402,8 @@ impl App {
         self.library.clear();
         self.library_known = false;
         self.sync_stuck = None;
-        self.members.clear(&self.dir);
-        self.kept.clear();
+        self.forget_account();
         self.moves.clear();
-        self.saved = None;
         self.lists.own.set(Vec::new());
         self.lists.library.set(Vec::new());
         self.lists.quick.set(Vec::new());
@@ -2354,6 +2417,18 @@ impl App {
         v.set_can_like(false);
         v.set_account(SharedString::default());
         self.show_sync();
+    }
+
+    /// Deletes everything that was kept from an account.
+    fn forget_account(&mut self) {
+        self.members.clear(&self.dir);
+        self.kept.clear();
+        self.library.clear();
+        self.saved = None;
+        if self.open.uri != QUEUE {
+            self.open = Open { uri: std::mem::take(&mut self.open.uri), ..Default::default() };
+            self.lists.songs.set(Vec::new());
+        }
     }
 
     /// How far along Neverhush is with the library. The wizard only opens the app once everything has been read.
@@ -2393,6 +2468,17 @@ impl App {
             0,
             |api| api.my_name().map(|name| (name, api.can_edit())),
             |a, (name, can_edit)| {
+                let id = a.api.me();
+                let before: Option<String> = a.kept.load(OWNER);
+                if before.as_ref() != Some(&id) {
+                    a.kept.save(OWNER, &id);
+                }
+                if before.is_some_and(|b| b != id) {
+                    // Signed in again, but with a different account.
+                    a.forget_account();
+                    a.kept.save(OWNER, &id);
+                    a.load_library();
+                }
                 a.view().set_account(name.into());
                 a.view().set_can_edit(can_edit);
             },
@@ -2434,7 +2520,7 @@ impl App {
             let result = work(&api);
             post(move |a| {
                 // Signed out or reconnected in the meantime?
-                if !Arc::ptr_eq(&a.api, &api) || !api.has_login() {
+                if !a.is_current(&api) {
                     return;
                 }
                 match result {
@@ -2457,7 +2543,7 @@ impl App {
             let result = api.playlists();
             post(move |a| {
                 // Signed out or reconnected in the meantime?
-                if !Arc::ptr_eq(&a.api, &api) || !api.has_login() {
+                if !a.is_current(&api) {
                     return;
                 }
                 match result {
@@ -2499,7 +2585,9 @@ impl App {
     }
 
     fn draw_library(&mut self) {
-        self.kept.save(LIBRARY, &self.library);
+        if self.api.has_login() {
+            self.kept.save(LIBRARY, &self.library);
+        }
         let context = self.context().to_string();
         self.lists.own.set(self.library.iter().filter(|c| c.editable).map(|c| tile(c, "")).collect());
         self.show_library_rows();
@@ -2749,7 +2837,7 @@ impl App {
             post(move |a| {
                 a.learning = false;
                 a.reading.clear();
-                if !Arc::ptr_eq(&a.api, &api) || !api.has_login() {
+                if !a.is_current(&api) {
                     return;
                 }
                 a.pages_read = 0;
@@ -2771,6 +2859,11 @@ impl App {
                 a.learn_in(crate::spotify::CALM);
             });
         });
+    }
+
+    /// Answers that arrive after signing out or with another account must neither be shown nor kept.
+    fn is_current(&self, api: &Arc<Api>) -> bool {
+        Arc::ptr_eq(&self.api, api) && api.has_login()
     }
 
     fn learn_in(&self, wait: Duration) {
@@ -3232,6 +3325,9 @@ impl App {
                 self.move_song(from.parse().unwrap_or(0), before.parse().unwrap_or(0));
             }
             "back" => self.back(),
+            "logout" => self.disconnect(),
+            "update" => self.show_update(Update::Ready("9.9.9".into())),
+            "restart" => self.update_now(),
             "end" => self.load_more(),
             cmd if cmd.starts_with("open?") => {
                 let ids = |t: &[Track]| t.iter().map(|t| t.uri.rsplit(':').next().unwrap_or("").to_string()).collect::<Vec<_>>().join(" ");

@@ -150,6 +150,8 @@ jobs:
           cargo build --locked --profile quick --features demo
           NEVERHUSH_REAL=1 NEVERHUSH_DATA="$RUNNER_TEMP/nh" NEVERHUSH_DEMO="3 sample 1 settings 1 report 9 quit" target/quick/neverhush.exe & sleep 9
           powershell -Command Get-Clipboard | tee report.txt; wait; grep -q Neverhush report.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: trial-windows, path: target/quick/neverhush.exe }
       - if: inputs.package
         run: |
           cargo build --locked --release

@@ -1,6 +1,6 @@
 [package]
 name = "neverhush"
-version = "0.2.3"
+version = "0.2.4"
 edition = "2024"
 description = "Lightweight music player with Permaplay, plays through Spotify Soloist"
 repository = "https://github.com/Brain2k-0005/neverhush"
@@ -17,6 +17,8 @@ tungstenite = { version = "0.30", default-features = false, features = ["handsha
 ureq = { version = "3.6", features = ["json"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 sha2 = "0.10"
+# Already there because of ureq
+aws-lc-rs = { version = "1.20", default-features = false }
 base64 = "0.22"
 rand = "0.9"
 

@@ -6,9 +6,13 @@ YOUR DATA
 Neverhush has no server of its own, no ads and no tracking. The developer
 receives nothing from you unless you send it yourself.
 
-It only connects to Spotify: for the music, your library, the search, covers
+It connects to Spotify: for the music, your library, the search, covers
 and the Soloist player. Spotify's privacy policy applies to that:
 https://www.spotify.com/legal/privacy-policy/
+
+To look for new versions, it also asks GitHub a few times a day, where the
+downloads are. GitHub receives your IP address then, but nothing about you or
+your music. You can switch this off in the settings.
 
 The folder ".neverhush" on your computer contains:
 - your settings and your app ID
@@ -22,7 +26,8 @@ The folder ".neverhush" on your computer contains:
 - after a crash, a short note about where it happened
 
 Neverhush doesn't use cookies. "Log out" in the settings deletes the login for
-your library and its song lists. Everything else is gone when you delete the folder.
+your library and its song lists. Everything else is gone when you delete the
+folder.
 
 
 NEVERHUSH.COM
