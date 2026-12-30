@@ -266,6 +266,17 @@ export component CollectionPage inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
             }
         }
+        if View.list-mine : VerticalLayout {
+            alignment: center;
+            IconButton {
+                width: 44px;
+                height: 44px;
+                icon-size: 22px;
+                icon: @image-url("icons/pen.svg");
+                label: @tr("Edit playlist");
+                clicked => { Do.open-details(View.list-uri); }
+            }
+        }
         if View.list-can-save : VerticalLayout {
             alignment: center;
             IconButton {
@@ -490,6 +501,18 @@ export component ProfilePage inherits Rectangle {
                 font-size: 15px;
                 wrap: root.small ? no-wrap : word-wrap;
                 overflow: elide;
+            }
+        }
+        if View.profile-artist && View.connected : VerticalLayout {
+            alignment: center;
+            IconButton {
+                width: 44px;
+                height: 44px;
+                icon-size: 24px;
+                icon: View.profile-followed ? @image-url("icons/heart-full.svg") : @image-url("icons/heart.svg");
+                active: View.profile-followed;
+                label: View.profile-followed ? @tr("Unfollow") : @tr("Follow");
+                clicked => { Do.toggle-follow(); }
             }
         }
         if View.profile-artist : VerticalLayout {

@@ -714,8 +714,8 @@ msgstr "Buscar en la biblioteca"
 msgid "You need to sign in again once for this. Your music keeps playing."
 msgstr "Para esto tienes que volver a iniciar sesión una vez. Tu música sigue sonando."
 
-msgid "Neverhush needs your permission again before it can change your playlists. Spotify's sign-in page will open briefly in your browser."
-msgstr "Neverhush necesita de nuevo tu permiso para cambiar tus playlists. Se abrirá un momento la página de inicio de sesión de Spotify en el navegador."
+msgid "Neverhush needs your permission again before it can change your library. Spotify's sign-in page will open briefly in your browser."
+msgstr "Neverhush necesita de nuevo tu permiso para cambiar tu biblioteca. Se abrirá un momento la página de inicio de sesión de Spotify en el navegador."
 
 msgid "Your podcasts"
 msgstr "Tus podcasts"
@@ -725,9 +725,6 @@ msgstr "Este PC"
 
 msgid "You haven't saved any albums yet. Use the heart on an album page."
 msgstr "Aún no has guardado ningún álbum. Usa el corazón en la página de un álbum."
-
-msgid "You haven't saved any podcasts yet. Search for one and click the heart."
-msgstr "Aún no has guardado ningún podcast. Busca uno y pulsa el corazón."
 
 msgid "You don't have a playlist of your own yet. Enter a name above and the song goes straight in."
 msgstr "Aún no tienes ninguna playlist propia. Escribe un nombre arriba y la canción se añadirá directamente."
@@ -1217,3 +1214,45 @@ msgstr "Búsquedas recientes"
 
 msgid "Show all results for “{}”"
 msgstr "Ver todos los resultados de «{}»"
+
+msgid "Edit playlist"
+msgstr "Editar playlist"
+
+msgid "Follow"
+msgstr "Seguir"
+
+msgid "Unfollow"
+msgstr "Dejar de seguir"
+
+msgid "You now follow {}"
+msgstr "Ahora sigues a {}"
+
+msgid "You no longer follow {}"
+msgstr "Ya no sigues a {}"
+
+msgid "Playlist changed"
+msgstr "Playlist modificada"
+
+msgid "Playlist deleted"
+msgstr "Playlist eliminada"
+
+msgid "Description"
+msgstr "Descripción"
+
+msgid "Show on your Spotify profile"
+msgstr "Mostrar en tu perfil de Spotify"
+
+msgid "The playlist disappears from all your devices. Click again to delete it."
+msgstr "La playlist desaparece de todos tus dispositivos. Haz clic otra vez para eliminarla."
+
+msgid "Really delete"
+msgstr "Eliminar de verdad"
+
+msgid "Delete"
+msgstr "Eliminar"
+
+msgid "You don't follow any artists yet. Use the heart on an artist's page."
+msgstr "Aún no sigues a ningún artista. Usa el corazón en la página de un artista."
+
+msgid "Open an artist and click the heart, then Spotify asks for your permission once."
+msgstr "Abre un artista y haz clic en el corazón; Spotify te pedirá permiso una vez."

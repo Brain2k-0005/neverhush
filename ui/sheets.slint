@@ -1,7 +1,7 @@
 // What lays itself over the pages: song menu, playlist picker and device list.
 
 import { ListView, ScrollView } from "std-widgets.slint";
-import { View, Do, Theme, Motion, Page, Glass, Icon, IconButton, TextButton, Chip, Cover, Field, Tile, Output, MenuRow, Release } from "base.slint";
+import { View, Do, Theme, Motion, Page, Glass, Icon, IconButton, TextButton, Chip, Switch, Cover, Field, Tile, Output, MenuRow, Release } from "base.slint";
 
 /// Denser than Glass, so the text underneath doesn't show through.
 component Panel inherits Glass {
@@ -114,6 +114,14 @@ export component LibraryMenu inherits Rectangle {
                     Do.put-in-folder(folder.id);
                 }
             }
+            if View.lib-menu == "list" && View.lib-mine : MenuRow {
+                icon: @image-url("icons/pen.svg");
+                text: @tr("Edit playlist");
+                clicked => {
+                    root.close();
+                    Do.open-details(View.lib-uri);
+                }
+            }
             if View.lib-menu != "folder" : MenuRow {
                 icon: View.lib-menu == "plus" ? @image-url("icons/folder.svg") : @image-url("icons/plus.svg");
                 text: View.lib-menu == "plus" ? @tr("New folder") : @tr("Into a new folder");
@@ -178,6 +186,87 @@ component FolderSheet inherits Panel {
                 primary: name.text != "";
                 enabled: name.text != "";
                 clicked => { Do.save-folder(name.text); }
+            }
+        }
+    }
+}
+
+/// Name, description and visibility of your own playlist.
+component DetailsSheet inherits Panel {
+    private property <bool> sure;
+    private property <bool> ready: View.edit-ready;
+    width: 460px;
+    height: inner.preferred-height;
+    changed ready => { if (root.ready) { root.fill(); } }
+    init => { root.fill(); }
+    function fill() {
+        name.text = View.edit-name;
+        about.text = View.edit-about;
+        shown.on = View.edit-public;
+        name.grab();
+    }
+    inner := VerticalLayout {
+        padding: 24px;
+        spacing: 14px;
+        HorizontalLayout {
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("Edit playlist");
+                color: Theme.glow;
+                font-family: Theme.display;
+                font-size: 22px;
+                vertical-alignment: center;
+            }
+            IconButton {
+                icon: @image-url("icons/close.svg");
+                icon-size: 16px;
+                label: @tr("Close");
+                clicked => { View.sheet = ""; }
+            }
+        }
+        name := Field {
+            placeholder: @tr("Playlist name");
+            read-only: !View.edit-ready;
+            accepted => { Do.save-details(name.text, about.text, shown.on); }
+        }
+        about := Field {
+            placeholder: @tr("Description");
+            read-only: !View.edit-ready;
+            accepted => { Do.save-details(name.text, about.text, shown.on); }
+        }
+        HorizontalLayout {
+            spacing: 14px;
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("Show on your Spotify profile");
+                color: Theme.ink;
+                font-size: 15px;
+                vertical-alignment: center;
+            }
+            shown := Switch {
+                label: @tr("Show on your Spotify profile");
+                toggled(on) => { self.on = on; }
+            }
+        }
+        if root.sure : Text {
+            text: @tr("The playlist disappears from all your devices. Click again to delete it.");
+            color: Theme.soft;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            TextButton {
+                text: root.sure ? @tr("Really delete") : @tr("Delete");
+                enabled: View.edit-ready;
+                clicked => { if (root.sure) { Do.delete-playlist(); } else { root.sure = true; } }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            TextButton {
+                text: @tr("Save");
+                primary: true;
+                enabled: View.edit-ready && name.text != "";
+                clicked => { Do.save-details(name.text, about.text, shown.on); }
             }
         }
     }
@@ -323,7 +412,7 @@ component PlaylistSheet inherits Panel {
             clicked => { Do.toggle-like(); }
         }
         if !root.allowed : Text {
-            text: @tr("Neverhush needs your permission again before it can change your playlists. Spotify's sign-in page will open briefly in your browser.");
+            text: @tr("Neverhush needs your permission again before it can change your library. Spotify's sign-in page will open briefly in your browser.");
             color: Theme.soft;
             font-size: 14px;
             wrap: word-wrap;
@@ -635,6 +724,9 @@ export component Sheets inherits Rectangle {
     if View.sheet == "changes" : ChangesSheet {
         y: (parent.height - self.height) / 2 - 30px;
         room: min(600px, parent.height - 160px);
+    }
+    if View.sheet == "details" : DetailsSheet {
+        y: (parent.height - self.height) / 2 - 30px;
     }
     if View.sheet == "sleep" : SleepSheet {
         x: parent.width - self.width - 26px;

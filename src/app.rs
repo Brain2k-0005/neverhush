@@ -16,7 +16,7 @@ use crate::recap::Meter;
 use crate::rows::{self, Rows, model, song, tile, with_cover};
 use crate::smart::{self, Smart};
 use crate::soloist::{DEVICE, Event, PlayState, Remote, Trouble};
-use crate::spotify::{Api, Error, Found, REDIRECT, Profile};
+use crate::spotify::{Api, Details, Error, Found, REDIRECT, Profile};
 use crate::{AppWindow, Do, Output, Page, Shelf, Song, SoundApp, Tile, Tray, View, window};
 use serde_json::{Value, json};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
@@ -29,10 +29,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 mod extras;
+mod library;
 pub use extras::finish;
 use extras::Sleep;
 
 pub const LIKES: &str = "spotify:likes:me";
+pub const EPISODES: &str = "spotify:episodes:me";
 pub const RECENT: &str = "spotify:recent:me";
 pub const QUEUE: &str = "spotify:queue:me";
 /// Spotify's DJ. It talks between the songs and has no list that could be shown, so it can only be played.
@@ -178,6 +180,11 @@ pub struct App {
     syncing: bool,
     /// Saved albums and podcasts, `None` until they are loaded.
     saved: Option<[Vec<Collection>; 2]>,
+    /// The artists you follow, and whether Spotify was asked about them since the start.
+    followed: Option<Vec<Collection>>,
+    followed_asked: bool,
+    /// What Spotify said about the playlist whose details are being changed.
+    details: Details,
     library_filter: String,
     /// Recently opened profiles, the newest at the end. This way paging back doesn't reload anything.
     profiles: Vec<Profile>,
@@ -376,6 +383,9 @@ impl App {
             in_front: false,
             syncing: false,
             saved: None,
+            followed: None,
+            followed_asked: false,
+            details: Details::default(),
             library_filter: String::new(),
             header: Collection::default(),
             source: Default::default(),
@@ -520,10 +530,17 @@ impl App {
         d.on_show_library(|kind| {
             post(move |a| {
                 a.view().set_library_kind(kind);
+                if kind == 3 {
+                    a.load_followed();
+                }
                 a.show_library_rows();
             })
         });
         d.on_toggle_save(|| post(App::toggle_save));
+        d.on_toggle_follow(|| post(App::toggle_follow));
+        d.on_open_details(|uri| post(move |a| a.open_details(&uri)));
+        d.on_save_details(|name, about, public| post(move |a| a.save_details(&name, &about, public)));
+        d.on_delete_playlist(|| post(App::delete_playlist));
         d.on_like_song(|uri| post(move |a| a.like_song(&uri)));
         d.on_add_to_playlist(|list| post(move |a| a.toggle_in_playlist(&list)));
         d.on_create_playlist(|name| post(move |a| a.create_playlist(&name)));
@@ -559,7 +576,12 @@ impl App {
         d.on_record_hotkey(|action| post(move |a| a.record_hotkey(action)));
         d.on_press_hotkey(|text, ctrl, alt, shift| post(move |a| a.press_hotkey(&text, ctrl, alt, shift)));
         d.on_toggle_folder(|uri| post(move |a| a.toggle_folder(&uri)));
-        d.on_library_menu(|uri| post(move |a| a.show_folder_menu(&uri)));
+        d.on_library_menu(|uri| {
+            post(move |a| {
+                a.view().set_lib_mine(a.is_mine(&uri));
+                a.show_folder_menu(&uri);
+            })
+        });
         d.on_put_in_folder(|folder| post(move |a| a.put_in_folder(&folder)));
         d.on_save_folder(|name| post(move |a| a.save_folder(&name)));
         d.on_remove_folder(|| post(App::remove_folder));
@@ -1389,7 +1411,7 @@ impl App {
             _ => uri.to_string(),
         };
         match split_uri(&uri) {
-            Some(("likes" | "recent" | "queue", _)) => {
+            Some(("likes" | "episodes" | "recent" | "queue", _)) => {
                 if self.open.uri == uri && !self.open.tracks.is_empty() {
                     let first = self.open.tracks[0].uri.clone();
                     self.play_song(&first);
@@ -1399,7 +1421,7 @@ impl App {
                 self.background(
                     move |api| match uri.as_str() {
                         RECENT => api.recent(),
-                        _ => api.tracks(LIKES, 0).map(|t| t.0),
+                        _ => api.tracks(&uri, 0).map(|t| t.0),
                     },
                     move |a, tracks| a.play_tracks(from, tracks),
                 );
@@ -1447,7 +1469,7 @@ impl App {
             // When re-sorted or filtered, playback continues with exactly what is visible.
             _ if self.open.arranged() => None,
             LIKES => self.settings.likes_context.clone(),
-            RECENT => None,
+            RECENT | EPISODES => None,
             other => Some(other.to_string()),
         };
         let rest = self.open.order().into_iter().map(|i| &self.open.tracks[i].uri);
@@ -1940,6 +1962,9 @@ impl App {
 
     fn load_profile(&mut self, uri: &str) {
         self.show_profile();
+        if uri.starts_with("spotify:artist:") {
+            self.load_followed();
+        }
         if self.profile().is_some() {
             return;
         }
@@ -1987,6 +2012,7 @@ impl App {
         let v = self.view();
         v.set_profile_uri((&uri).into());
         v.set_profile_artist(artist);
+        self.show_followed();
         v.set_profile_title((&p.who.title).into());
         v.set_profile_letter(p.who.title.chars().next().map(|c| c.to_uppercase().collect::<String>()).unwrap_or_default().into());
         v.set_profile_note(
@@ -2031,6 +2057,7 @@ impl App {
         };
         match uri {
             LIKES => return Some(simple(tr("Liked Songs"), rows::LIKES_COVER)),
+            EPISODES => return Some(Collection { subtitle: tr("Podcasts").into(), ..simple(tr("Saved episodes"), rows::LIKES_COVER) }),
             DJ => return Some(simple("DJ", rows::DJ_COVER)),
             RECENT => return Some(simple(tr("Recently played"), "")),
             QUEUE => return Some(simple(tr("Queue"), "")),
@@ -2038,6 +2065,7 @@ impl App {
         }
         let saved = self.saved.iter().flatten().flatten();
         let found = self.found.albums.iter().chain(&self.found.playlists).chain(&self.found.artists);
+        let saved = saved.chain(self.followed.iter().flatten());
         let shown = self.profiles.iter().flat_map(|p| p.albums.iter().chain(&p.singles).chain(&p.playlists));
         self.library.iter().chain(saved).chain(found).chain(shown).find(|c| c.uri == uri).cloned().or_else(|| {
             let tiles = self.lists.shelves.iter().chain(&self.lists.found_shelves);
@@ -2062,10 +2090,11 @@ impl App {
         v.set_list_sort(0);
         v.set_list_reverse(false);
         let kind = split_uri(uri).map_or("", |u| u.0);
-        v.set_list_podcast(kind == "show");
+        v.set_list_podcast(matches!(kind, "show" | "episodes"));
         v.set_list_can_save(matches!(kind, "album" | "show") && self.api.has_login());
         v.set_list_saved(false);
         v.set_list_editable(false);
+        v.set_list_mine(false);
         if v.get_list_can_save() {
             self.check_saved();
         }
@@ -2178,6 +2207,13 @@ impl App {
         self.header = c.clone();
         let v = self.view();
         v.set_list_editable(c.editable);
+        // For playlists, the library already says whether they are saved.
+        if c.uri.starts_with("spotify:playlist:") && c.uri != DJ {
+            let mine = self.is_mine(&c.uri);
+            v.set_list_mine(mine);
+            v.set_list_can_save(self.api.has_login() && self.library_known && !mine);
+            v.set_list_saved(self.library.iter().any(|l| l.uri == c.uri));
+        }
         v.set_list_title((&c.title).into());
         // For albums, the artist is already shown below as a link.
         let album = c.uri.starts_with("spotify:album:") && c.by.is_some();
@@ -2213,7 +2249,7 @@ impl App {
     fn show_count(&self) {
         let o = &self.open;
         if !o.arranged() {
-            let own = split_uri(&o.uri).is_some_and(|u| u.0 == "show" || (u.0 == "album" && self.header.by.is_none()));
+            let own = split_uri(&o.uri).is_some_and(|u| matches!(u.0, "show" | "episodes") || (u.0 == "album" && self.header.by.is_none()));
             self.view().set_list_subtitle(if own { (&self.header.subtitle).into() } else { count(o.total).into() });
             return;
         }
@@ -2408,7 +2444,7 @@ impl App {
             self.searches.clone()
         } else {
             let songs: Vec<_> = self.open.tracks.iter().chain(&self.queue).map(hints::from_song).collect();
-            let own = self.library.iter().chain(self.saved.iter().flatten().flatten()).chain(&self.searches).chain(&songs);
+            let own = self.library.iter().chain(self.saved.iter().flatten().flatten()).chain(self.followed.iter().flatten()).chain(&self.searches).chain(&songs);
             hints::list(query, own, &self.found, self.found_for == query)
         };
         let current = self.state.track.uri.clone();
@@ -2576,6 +2612,8 @@ impl App {
         self.kept.clear();
         self.library.clear();
         self.saved = None;
+        self.followed = None;
+        self.followed_asked = false;
         self.searches.clear();
         self.hints.clear();
         self.lists.hints.set(Vec::new());
@@ -2809,14 +2847,24 @@ impl App {
     fn show_library_rows(&mut self) {
         let context = self.context().to_string();
         let loading = &Vec::new();
+        let shows: Vec<_> = match &self.saved {
+            // Saved episodes belong to the podcasts, but are a list of their own.
+            Some([_, shows]) => self.known(EPISODES).into_iter().chain(shows.iter().cloned()).collect(),
+            None => Vec::new(),
+        };
         let (items, none) = match (self.view().get_library_kind(), &self.saved) {
             (0, _) if !self.library_known => {
                 (loading, self.sync_stuck.as_deref().unwrap_or_else(|| tr("Loading your playlists.")))
             }
             (0, _) => (&self.library, tr("You don't have any playlists yet.")),
+            (3, _) if !self.api.can_follow() && self.api.has_login() => (loading, tr("Open an artist and click the heart, then Spotify asks for your permission once.")),
+            (3, _) => match &self.followed {
+                Some(all) => (all, tr("You don't follow any artists yet. Use the heart on an artist's page.")),
+                None => (loading, tr("Loading.")),
+            },
             (_, None) => (loading, tr("Loading.")),
             (1, Some([albums, _])) => (albums, tr("You haven't saved any albums yet. Use the heart on an album page.")),
-            (_, Some([_, shows])) => (shows, tr("You haven't saved any podcasts yet. Search for one and click the heart.")),
+            (_, Some(_)) => (&shows, ""),
         };
         if self.view().get_library_kind() == 0 && self.library_filter.is_empty() && !self.settings.folders.is_empty() {
             self.lists.library.set(self.folder_rows(&context));
@@ -2929,6 +2977,10 @@ impl App {
     }
 
     fn toggle_save(&mut self) {
+        let playlist = self.open.uri.starts_with("spotify:playlist:");
+        if playlist && !self.may_edit() {
+            return;
+        }
         let on = !self.view().get_list_saved();
         self.view().set_list_saved(on);
         let uri = self.open.uri.clone();
@@ -2936,7 +2988,9 @@ impl App {
         self.background(
             move |api| api.set_liked(&uri, on),
             move |a, ()| {
-                if let Some([albums, shows]) = &mut a.saved {
+                if playlist {
+                    a.playlist_saved(item, on);
+                } else if let Some([albums, shows]) = &mut a.saved {
                     let list = if item.uri.starts_with("spotify:show:") { shows } else { albums };
                     list.retain(|c| c.uri != item.uri);
                     if on {
@@ -3521,6 +3575,8 @@ impl App {
                 v.set_query(cmd[5..].into());
                 self.search(&cmd[5..]);
             }
+            cmd if cmd.starts_with("lib:") => self.ui.global::<Do>().invoke_show_library(cmd[4..].parse().unwrap_or(0)),
+            cmd if cmd.starts_with("details:") => self.open_details(&cmd[8..]),
             cmd if cmd.starts_with("kind:") => self.show_kind(cmd[5..].parse().unwrap_or(0)),
             "login" => {
                 self.api = Arc::new(Api::new(&self.settings.client_id, self.dir.join("spotify.session")));

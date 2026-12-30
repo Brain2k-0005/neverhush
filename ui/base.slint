@@ -181,6 +181,14 @@ export global View {
     /// Sidebar menu: plus, list, folder or empty
     in-out property <string> lib-menu;
     in-out property <string> lib-uri;
+    /// Is it your own playlist?
+    in property <bool> lib-mine;
+    /// Details of your own playlist: name, description, visible on the profile. `edit-ready` once Spotify has answered.
+    in-out property <string> edit-uri;
+    in property <string> edit-name;
+    in property <string> edit-about;
+    in-out property <bool> edit-public;
+    in property <bool> edit-ready;
     in-out property <string> lib-title;
     in-out property <length> lib-x;
     in-out property <length> lib-y;
@@ -254,6 +262,8 @@ export global View {
     in property <bool> list-editable;
     in property <bool> list-can-save;
     in property <bool> list-saved;
+    in property <bool> list-mine;
+    in property <bool> profile-followed;
     in property <bool> loading;
     in property <string> empty-hint;
 
@@ -350,6 +360,10 @@ export global Do {
     callback show-kind(int);
     callback show-library(int);
     callback toggle-save();
+    callback toggle-follow();
+    callback open-details(string);
+    callback save-details(string, string, bool);
+    callback delete-playlist();
     callback like-song(string);
     callback add-to-playlist(string);
     callback create-playlist(string);

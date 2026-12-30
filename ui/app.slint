@@ -320,15 +320,27 @@ component Sidebar inherits Glass {
                 }
             }
         }
-        if View.connected : HorizontalLayout {
+        // Not all of them fit next to each other. Picking one of the last two pulls the rest into view.
+        if View.connected : kinds := Flickable {
             height: 44px;
-            padding-bottom: 10px;
-            alignment: start;
-            spacing: 6px;
-            for name[i] in [@tr("Playlists"), @tr("Albums"), @tr("Podcasts")] : Chip {
-                text: name;
-                active: i == View.library-kind;
-                clicked => { Do.show-library(i); }
+            content-width: max(self.width, chips.preferred-width);
+            content-height: 44px;
+            content-x: View.library-kind > 1 ? self.width - self.content-width : 0px;
+            animate content-x { duration: Motion.time(260ms); easing: Motion.glide; }
+            chips := HorizontalLayout {
+                x: 0;
+                height: 44px;
+                padding-bottom: 10px;
+                alignment: start;
+                spacing: 6px;
+                for kind in [{ name: @tr("Playlists"), id: 0 }, { name: @tr("Albums"), id: 1 }, { name: @tr("Artists"), id: 3 }, { name: @tr("Podcasts"), id: 2 }] : Chip {
+                    text: kind.name;
+                    active: kind.id == View.library-kind;
+                    clicked => {
+                        Do.show-library(kind.id);
+                        kinds.content-x = kind.id > 1 ? kinds.width - kinds.content-width : 0px;
+                    }
+                }
             }
         }
         Rectangle {

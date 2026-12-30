@@ -23,7 +23,8 @@ const API: &str = "https://api.spotify.com/v1";
 const TOKEN: &str = "https://accounts.spotify.com/api/token";
 const SCOPES: &str = "playlist-read-private playlist-read-collaborative user-library-read user-library-modify \
                       playlist-modify-public playlist-modify-private user-read-playback-position \
-                      user-read-recently-played user-top-read user-read-playback-state user-modify-playback-state";
+                      user-read-recently-played user-top-read user-read-playback-state user-modify-playback-state \
+                      user-follow-read user-follow-modify";
 pub const REDIRECT: &str = "http://127.0.0.1:8000/callback";
 pub const PAGE: usize = 50;
 
@@ -104,6 +105,7 @@ pub struct Api {
     token: Mutex<Option<Token>>,
     /// May this sign-in change playlists? Sign-ins from older versions may not.
     can_edit: AtomicBool,
+    can_follow: AtomicBool,
     me: Mutex<String>,
     /// Until when Spotify wants no requests, in seconds since 1970, for each kind of request. Everything under "".
     /// Personal apps only get a certain number of requests per kind, and a break can last for many hours.
@@ -118,6 +120,31 @@ pub struct Found {
     pub albums: Vec<Collection>,
     pub artists: Vec<Collection>,
     pub playlists: Vec<Collection>,
+}
+
+/// What can be changed about your own playlist.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Details {
+    pub name: String,
+    pub about: String,
+    pub public: bool,
+}
+
+impl Details {
+    /// Only what is different from `old`: Spotify refuses an empty description, even if it was empty before.
+    pub fn changes(&self, old: &Details) -> serde_json::Map<String, Value> {
+        let mut changes = serde_json::Map::new();
+        if self.name != old.name {
+            changes.insert("name".into(), json!(self.name));
+        }
+        if self.about != old.about {
+            changes.insert("description".into(), json!(self.about));
+        }
+        if self.public != old.public {
+            changes.insert("public".into(), json!(self.public));
+        }
+        changes
+    }
 }
 
 /// Everything for an artist page or a user's profile.
@@ -147,13 +174,14 @@ impl Api {
             let token = Token { access: "demo".into(), expires: Instant::now() + Duration::from_secs(3600) };
             let mut api = Self::with(client_id, file, agent);
             (api.base, api.token) = (base, Mutex::new(Some(token)));
+            api.can_follow = AtomicBool::new(std::env::var_os("NEVERHUSH_OLD_LOGIN").is_none());
             return api;
         }
         Self::with(client_id, file, agent)
     }
 
     fn with(client_id: &str, file: PathBuf, agent: ureq::Agent) -> Self {
-        Self { base: API.into(), client_id: client_id.into(), file, agent, token: Mutex::new(None), can_edit: AtomicBool::new(false), me: Mutex::default(), breaks: Mutex::default() }.remembering()
+        Self { base: API.into(), client_id: client_id.into(), file, agent, token: Mutex::new(None), can_edit: AtomicBool::new(false), can_follow: AtomicBool::new(false), me: Mutex::default(), breaks: Mutex::default() }.remembering()
     }
 
     /// Breaks and the account's ID survive a restart, otherwise every start would ask in vain again.
@@ -181,6 +209,11 @@ impl Api {
 
     pub fn has_login(&self) -> bool {
         (!self.client_id.is_empty() && self.file.is_file()) || (self.base != API && self.token.lock().unwrap().is_some())
+    }
+
+    /// Logins from before version 0.2.6 don't have this permission yet.
+    pub fn can_follow(&self) -> bool {
+        self.can_follow.load(Ordering::Relaxed)
     }
 
     pub fn can_edit(&self) -> bool {
@@ -236,6 +269,7 @@ impl Api {
         }
         let v: Value = r.body_mut().read_json().map_err(other)?;
         self.can_edit.store(text(&v["scope"]).contains("playlist-modify-private"), Ordering::Relaxed);
+        self.can_follow.store(text(&v["scope"]).contains("user-follow-modify"), Ordering::Relaxed);
         let access = v["access_token"].as_str().ok_or(Error::LoggedOut)?.to_string();
         if let Some(refresh) = v["refresh_token"].as_str() {
             config::save_secret(&self.file, refresh).map_err(other)?;
@@ -341,6 +375,11 @@ impl Api {
         self.me.lock().unwrap().clone()
     }
 
+    /// The own ID without asking for it, empty if it isn't known yet.
+    pub fn known_me(&self) -> String {
+        self.me.lock().unwrap().clone()
+    }
+
     /// All pages of a list from the library.
     fn all(&self, path: &str, one: impl Fn(&Value) -> Collection) -> Result<Vec<Collection>> {
         let mut all = Vec::new();
@@ -426,6 +465,7 @@ impl Api {
     pub fn tracks(&self, uri: &str, offset: usize) -> Result<(Vec<Track>, usize)> {
         let path = match split_uri(uri) {
             Some(("likes", _)) => format!("/me/tracks?limit={PAGE}&offset={offset}"),
+            Some(("episodes", _)) => format!("/me/episodes?limit={PAGE}&offset={offset}"),
             Some(("playlist", id)) => format!("/playlists/{id}/items?limit={PAGE}&offset={offset}"),
             Some(("album", id)) => format!("/albums/{id}/tracks?limit={PAGE}&offset={offset}"),
             Some(("show", id)) => format!("/shows/{id}/episodes?limit={PAGE}&offset={offset}"),
@@ -468,6 +508,32 @@ impl Api {
 
     pub fn saved_shows(&self) -> Result<Vec<Collection>> {
         self.all("/me/shows", |i| show(&i["show"]))
+    }
+
+    /// The artists you follow. Unlike everywhere else, the next page starts after the last artist, not at a number.
+    pub fn followed(&self) -> Result<Vec<Collection>> {
+        let mut all = Vec::new();
+        let mut after = String::new();
+        loop {
+            let v = self.get(&format!("/me/following?type=artist&limit={PAGE}{after}"))?;
+            all.extend(list(&v["artists"]["items"]).iter().filter(|a| !a.is_null()).map(artist));
+            match v["artists"]["cursors"]["after"].as_str() {
+                Some(next) if !next.is_empty() => after = format!("&after={}", encode(next)),
+                _ => return Ok(all),
+            }
+        }
+    }
+
+    /// What can be changed about a playlist.
+    pub fn details(&self, uri: &str) -> Result<Details> {
+        let Some(("playlist", id)) = split_uri(uri) else { return Err(Error::Status(404)) };
+        let v = self.get(&format!("/playlists/{id}"))?;
+        Ok(Details { name: text(&v["name"]), about: plain(&text(&v["description"])), public: v["public"] == true })
+    }
+
+    pub fn set_details(&self, uri: &str, changes: serde_json::Map<String, Value>) -> Result<()> {
+        let Some(("playlist", id)) = split_uri(uri) else { return Err(Error::Status(404)) };
+        self.call("PUT", &format!("/playlists/{id}"), Some(changes.into())).map(drop)
     }
 
     pub fn top_tracks(&self) -> Result<Vec<Track>> {
@@ -729,7 +795,13 @@ fn text(v: &Value) -> String {
 
 /// Depending on the endpoint, songs sit in `item`, `track` or directly in the entry.
 fn inner(entry: &Value) -> &Value {
-    ["item", "track"].iter().map(|k| &entry[*k]).find(|v| v.is_object()).unwrap_or(entry)
+    ["item", "track", "episode"].iter().map(|k| &entry[*k]).find(|v| v.is_object()).unwrap_or(entry)
+}
+
+/// Spotify sends descriptions the way they would stand in a web page.
+fn plain(text: &str) -> String {
+    let signs = [("&#x27;", "'"), ("&#39;", "'"), ("&quot;", "\""), ("&#x2F;", "/"), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")];
+    signs.iter().fold(text.to_string(), |t, (from, to)| t.replace(from, to))
 }
 
 fn covers(images: &Value) -> Covers {
@@ -962,6 +1034,31 @@ mod tests {
             }
         });
         (api, count)
+    }
+
+    #[test]
+    fn followed_artists_come_page_by_page() {
+        let answer = |body: Value| -> &'static str {
+            let body = body.to_string();
+            format!("200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).leak()
+        };
+        let page = |name: &str, cursors: Value| {
+            answer(json!({ "artists": { "items": [{ "uri": "spotify:artist:x", "name": name }], "cursors": cursors } }))
+        };
+        let (first, last) = (page("A", json!({ "after": "x" })), page("B", json!({})));
+        let (api, count) = server(vec![first, last]);
+        let all = api.followed().unwrap();
+        assert_eq!(all.iter().map(|a| a.title.as_str()).collect::<Vec<_>>(), ["A", "B"]);
+        assert_eq!(count.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn only_changed_details_are_sent() {
+        let old = Details { name: "A".into(), about: String::new(), public: false };
+        assert!(old.changes(&old).is_empty());
+        let new = Details { name: "B".into(), ..old.clone() };
+        assert_eq!(Value::Object(new.changes(&old)), json!({ "name": "B" }));
+        assert_eq!(plain("Rock &amp; Roll &#x27;n&#x27; &lt;3 &amp;lt;"), "Rock & Roll 'n' <3 &lt;");
     }
 
     #[test]
