@@ -182,7 +182,8 @@ if len(sys.argv) > 3:
     for n in (2, 3):
         p = trial("5 quit"); p.wait(60); time.sleep(12)
         print("tried", (folder / "tried").read_text().split() if (folder / "tried").exists() else None, "replaced", replaced())
-        time.sleep(22)
+        # The installed program would ask the real download page after half a minute, find itself up to date and clean up.
+        end(); time.sleep(22)
     check("gives up after two tries", (folder / "tried").read_text().split() == ["99.0.0"] * 2 and not replaced())
 
     fresh(); trial("8 quit", "00" * 32).wait(60); time.sleep(3)
