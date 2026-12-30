@@ -1,12 +1,13 @@
 import { ListView, ScrollView, AboutSlint } from "std-widgets.slint";
-import { View, Do, Theme, Motion, Page, Glass, Icon, IconButton, RoundPlay, Cover, Switch, TextButton, SongRow, ShelfRow, Equalizer, Tile, SoundApp, Field, Chip, Logo, PlayCover, MenuRow, PersonLink, Hotkey } from "base.slint";
+import { View, Do, Theme, Motion, Page, Glass, Rim, Icon, IconButton, RoundPlay, Cover, Switch, TextButton, SongRow, ShelfRow, Equalizer, Tile, SoundApp, Field, Chip, Logo, PlayCover, MenuRow, PersonLink, Hotkey } from "base.slint";
 
 component QuickTile inherits Rectangle {
     in property <Tile> tile;
     height: 64px;
     border-radius: 22px;
-    background: touch.has-hover || cover.has-hover ? #ffffff29 : #ffffff16;
+    background: touch.has-hover || cover.has-hover ? #ffffff24 : #ffffff0f;
     animate background { duration: Theme.quick; }
+    Rim { width: 100%; height: 100%; radius: root.border-radius; light: 0.8; }
     accessible-role: button;
     accessible-label: root.tile.title;
     accessible-action-default => { Do.open(root.tile.uri); }

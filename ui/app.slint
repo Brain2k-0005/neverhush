@@ -1,6 +1,6 @@
 import { Intro } from "intro.slint";
 import { Palette } from "std-widgets.slint";
-import { ExplicitMark, View, Do, Theme, Motion, Page, Icon, IconButton, RoundPlay, Slider, Cover, SongRow, Equalizer, Tile, Song, Shelf, SoundApp, Output, Field, Chip, PlayCover, ModeButton, Wordmark, Glass, PersonLink, Person, Hotkey, Bar, Release } from "base.slint";
+import { ExplicitMark, View, Do, Theme, Motion, Page, Icon, IconButton, RoundPlay, Slider, Cover, SongRow, Equalizer, Tile, Song, Shelf, SoundApp, Output, Field, Chip, PlayCover, ModeButton, Wordmark, Glass, Rim, PersonLink, Person, Hotkey, Bar, Release } from "base.slint";
 import { StartPage, CollectionPage, SearchPage, SettingsPage, ProfilePage } from "pages.slint";
 import { Wizard } from "wizard.slint";
 import { SongMenu, Sheets, LibraryMenu, UpdatePopup } from "sheets.slint";
@@ -365,6 +365,7 @@ component SearchBox inherits Rectangle {
     border-radius: 22px;
     background: input.has-focus || touch.has-hover ? #ffffff2b : Theme.faint;
     animate background { duration: Theme.quick; }
+    Rim { width: 100%; height: 100%; radius: root.border-radius; }
     touch := TouchArea {
         mouse-cursor: text;
         clicked => { input.focus(); }
@@ -892,6 +893,7 @@ export component AppWindow inherits Window {
                         height: 44px;
                         border-radius: 22px;
                         background: View.sleep-text != "" ? View.accent : moon.has-hover ? Theme.hover : Theme.faint;
+                        if View.sleep-text == "" : Rim { width: 100%; height: 100%; radius: 22px; }
                         animate background { duration: Theme.quick; }
                         accessible-role: button;
                         accessible-label: @tr("Sleep timer");

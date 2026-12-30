@@ -390,7 +390,7 @@ export global Do {
 export global Theme {
     out property <string> display: "Bagel Fat One";
     /// Glass over the background
-    out property <color> glass: #0c0a1480;
+    out property <color> glass: #0c0a1461;
     /// Menus and dialogs that nothing should shine through
     out property <color> raised: #1b1826;
     out property <color> ink: #ffffff;
@@ -432,18 +432,41 @@ export global Spectrum {
     }
 }
 
-/// Dark glass with a highlight edge at the top.
+/// What makes a surface look like glass: a bright rim that catches the light at the top and bottom, and a glow that
+/// gathers along the lower edge. Goes on top of the surface, below the content.
+export component Rim inherits Rectangle {
+    in property <length> radius;
+    in property <float> light: 1;
+    border-radius: root.radius;
+    border-width: 1px;
+    border-color: #ffffff.with-alpha(0.17 * root.light);
+    background: @linear-gradient(180deg, #ffffff.with-alpha(0.13 * root.light) 0%, #ffffff.with-alpha(0.02 * root.light) 45%, #ffffff.with-alpha(0.02 * root.light) 70%, #ffffff.with-alpha(0.10 * root.light) 100%);
+    Rectangle {
+        x: root.radius * 0.7;
+        y: 0;
+        width: root.width - 2 * self.x;
+        height: 1px;
+        background: @linear-gradient(90deg, #ffffff00 0%, #ffffff.with-alpha(0.62 * root.light) 24%, #ffffff.with-alpha(0.28 * root.light) 65%, #ffffff00 100%);
+    }
+    Rectangle {
+        x: root.radius * 0.7;
+        y: root.height - 1px;
+        width: root.width - 2 * self.x;
+        height: 1px;
+        background: @linear-gradient(90deg, #ffffff00 0%, #ffffff.with-alpha(0.22 * root.light) 35%, #ffffff.with-alpha(0.55 * root.light) 78%, #ffffff00 100%);
+    }
+}
+
+/// Dark glass, the background shines through.
 export component Glass inherits Rectangle {
+    in property <float> light: 1;
     background: Theme.glass;
     border-radius: 30px;
-    border-width: 1px;
-    border-color: #ffffff26;
-    Rectangle {
-        x: root.border-radius;
-        y: 0;
-        width: root.width - 2 * root.border-radius;
-        height: 1px;
-        background: @linear-gradient(90deg, #ffffff00 0%, #ffffff70 22%, #ffffff30 60%, #ffffff00 100%);
+    Rim {
+        width: 100%;
+        height: 100%;
+        radius: root.border-radius;
+        light: root.light;
     }
 }
 
@@ -473,6 +496,7 @@ export component IconButton inherits Rectangle {
     background: touch.has-hover && root.enabled ? root.hover-color : root.filled ? Theme.faint : transparent;
     animate background { duration: Theme.quick; }
     opacity: root.enabled ? 1 : 0.35;
+    if root.filled : Rim { width: 100%; height: 100%; radius: root.border-radius; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-enabled: root.enabled;
@@ -937,6 +961,7 @@ export component TextButton inherits Rectangle {
     accessible-label: root.text;
     accessible-enabled: root.enabled;
     accessible-action-default => { root.clicked(); }
+    if !root.primary : Rim { width: 100%; height: 100%; radius: root.border-radius; }
 
     words := Text {
         text: root.text;
@@ -1371,6 +1396,7 @@ export component Chip inherits Rectangle {
     accessible-checkable: true;
     accessible-checked: root.active;
     accessible-action-default => { root.clicked(); }
+    if !root.active : Rim { width: 100%; height: 100%; radius: root.border-radius; }
     words := Text {
         text: root.text;
         color: root.active ? Theme.on-accent : Theme.ink;
