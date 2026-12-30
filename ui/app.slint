@@ -3,7 +3,7 @@ import { Palette } from "std-widgets.slint";
 import { ExplicitMark, View, Do, Theme, Motion, Page, Icon, IconButton, RoundPlay, Slider, Cover, SongRow, Equalizer, Tile, Song, Shelf, SoundApp, Output, Field, Chip, PlayCover, ModeButton, Wordmark, Glass, Rim, PersonLink, Person, Hotkey, Bar, Release } from "base.slint";
 import { StartPage, CollectionPage, SearchPage, SettingsPage, ProfilePage } from "pages.slint";
 import { Wizard } from "wizard.slint";
-import { SongMenu, Sheets, LibraryMenu, UpdatePopup } from "sheets.slint";
+import { SongMenu, Sheets, LibraryMenu, UpdatePopup, SearchHints } from "sheets.slint";
 import { MiniPlayer } from "mini.slint";
 import { RecapPage } from "recap.slint";
 import { ListView } from "std-widgets.slint";
@@ -393,19 +393,36 @@ component SearchBox inherits Rectangle {
         font-size: 15px;
         vertical-alignment: center;
         single-line: true;
-        edited => { wait.restart(); }
+        edited => {
+            View.hinting = true;
+            Do.suggest();
+            // A timer that has never been started ignores restart().
+            wait.start();
+            wait.restart();
+        }
         accepted => {
             wait.running = false;
-            Do.search(self.text);
+            if (View.hinting && View.hint >= 0) {
+                Do.open-hint(View.hint);
+            } else {
+                View.hinting = false;
+                Do.search(self.text);
+            }
+        }
+        changed has-focus => {
+            if (self.has-focus) {
+                View.hinting = true;
+                Do.suggest();
+            }
         }
     }
-    // Only search once typing has paused briefly.
+    // Only ask Spotify once typing has paused briefly.
     wait := Timer {
         interval: 350ms;
         running: false;
         triggered => {
             self.running = false;
-            Do.search(input.text);
+            Do.look-up(input.text);
         }
     }
     if input.text != "" : IconButton {
@@ -415,7 +432,11 @@ component SearchBox inherits Rectangle {
         label: @tr("Clear search");
         clicked => {
             input.text = "";
+            wait.running = false;
             Do.search("");
+            View.hinting = true;
+            input.focus();
+            Do.suggest();
         }
     }
 }
@@ -770,6 +791,11 @@ export component AppWindow inherits Window {
         Do.art-changed();
     }
 
+    // As many suggestions as fit above the player bar.
+    private property <int> hint-rows: min(8, floor((root.height - 340px) / 52px));
+    private property <bool> hinting: View.hinting;
+    changed hinting => { if (!self.hinting) { keys.focus(); } }
+
     forward-focus: keys;
 
     init => {
@@ -798,6 +824,11 @@ export component AppWindow inherits Window {
         capture-key-pressed(e) => {
             View.intro = false;
             if (View.wizard >= 0 || View.recording >= 0) { return reject; }
+            if (View.hinting) {
+                if (e.text == Key.Escape) { View.hinting = false; return accept; }
+                if (e.text == Key.DownArrow) { View.hint = min(min(View.hints.length, root.hint-rows) - 1, View.hint + 1); return accept; }
+                if (e.text == Key.UpArrow) { View.hint = max(-1, View.hint - 1); return accept; }
+            }
             if (e.text == Key.Escape && View.mini) { Do.set-mini(false); return accept; }
             if (e.modifiers.control && !e.modifiers.alt && e.text == "m") { Do.set-mini(!View.mini); return accept; }
             if (e.text == Key.Escape && (View.menu-open || View.lib-menu != "" || View.sheet != "")) {
@@ -883,7 +914,7 @@ export component AppWindow inherits Window {
                         clicked => { Do.back(); }
                     }
                     search := SearchBox {
-                        horizontal-stretch: 1;
+                        horizontal-stretch: 4;
                         max-width: 520px;
                     }
                     Rectangle { horizontal-stretch: 1; }
@@ -968,6 +999,27 @@ export component AppWindow inherits Window {
                         if View.page == Page.settings : SettingsPage { width: 100%; height: 100%; }
                         if View.page == Page.recap : RecapPage { width: 100%; height: 100%; }
                     }
+                }
+
+                // A click next to the suggestions closes them, the search box itself stays usable.
+                if View.hinting : TouchArea {
+                    x: -334px;
+                    y: 48px;
+                    width: root.width;
+                    height: root.height;
+                    clicked => { View.hinting = false; }
+                }
+                if View.hinting : TouchArea {
+                    x: -334px;
+                    y: -14px;
+                    width: 320px;
+                    height: 62px;
+                    clicked => { View.hinting = false; }
+                }
+                if View.hinting && (View.query != "" || View.hints.length > 0) : SearchHints {
+                    x: 56px;
+                    y: 54px;
+                    rows: root.hint-rows;
                 }
             }
         }

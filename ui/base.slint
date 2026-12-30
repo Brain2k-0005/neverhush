@@ -258,6 +258,10 @@ export global View {
     in property <string> empty-hint;
 
     in-out property <string> query;
+    /// Suggestions below the search box: are they open, which ones, and which one is picked with the arrow keys?
+    in-out property <bool> hinting;
+    in property <[Tile]> hints;
+    in-out property <int> hint: -1;
     in property <[Song]> found-songs;
     in property <[Shelf]> found-shelves;
     in property <int> found-kind;
@@ -325,6 +329,10 @@ export global Do {
     callback play-queued(int);
     callback add-to-queue(string, string);
     callback search(string);
+    callback suggest();
+    callback look-up(string);
+    callback open-hint(int);
+    callback forget-searches();
     callback connect(string);
     callback cancel-connect();
     callback disconnect();

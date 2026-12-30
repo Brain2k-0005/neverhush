@@ -11,6 +11,7 @@ mod cover;
 mod folders;
 #[cfg(feature = "demo")]
 mod headless;
+mod hints;
 mod hotkeys;
 mod kept;
 mod lang;

@@ -5,6 +5,7 @@ use crate::audio::{self, Listener};
 use crate::config::{Look, STANDARD, Settings};
 use crate::hotkeys::Hotkeys;
 use crate::update::{self, News as Update, Release, Updater};
+use crate::hints;
 use crate::kept::{Kept, Songs, renewed};
 use crate::lang::{self, fill, tr};
 use crate::cover::{self, Kind};
@@ -96,6 +97,7 @@ struct Lists {
     quick: Rc<Rows<Tile>>,
     shelves: Vec<Rc<Rows<Tile>>>,
     found_shelves: Vec<Rc<Rows<Tile>>>,
+    hints: Rc<Rows<Tile>>,
     songs: Rc<Rows<Song>>,
     found: Rc<Rows<Song>>,
     queue: Rc<Rows<Song>>,
@@ -192,6 +194,12 @@ pub struct App {
     /// Song and position where playback resumes after a restart of Soloist.
     rejoin: Option<(String, u64)>,
     found: Found,
+    /// The text `found` belongs to, and the one Spotify was asked about last.
+    found_for: String,
+    asked: String,
+    /// Suggestions below the search box, and what was picked from them last.
+    hints: Vec<Collection>,
+    searches: Vec<Collection>,
     place: Place,
     history: Vec<Place>,
     open: Open,
@@ -243,6 +251,8 @@ fn or_directly(started: Result<(), Error>, player: Option<Remote>, uri: &str) ->
 
 /// Names under which the library and the start page are kept.
 const LIBRARY: &str = "library";
+/// What was picked from the search suggestions last.
+const SEARCHES: &str = "searches";
 const START: &str = "start";
 /// Whose lists these are.
 const OWNER: &str = "owner";
@@ -320,6 +330,7 @@ impl App {
             quick: Rows::new(Kind::QUICK, None),
             shelves: Vec::new(),
             found_shelves: Vec::new(),
+            hints: Rows::new(Kind::ROW, None),
             songs: Rows::new(Kind::ROW, Some(|| post(App::load_more))),
             found: Rows::new(Kind::ROW, None),
             queue: Rows::new(Kind::ROW, None),
@@ -373,6 +384,10 @@ impl App {
             outputs: Vec::new(),
             rejoin: None,
             found: Found::default(),
+            found_for: String::new(),
+            asked: String::new(),
+            hints: Vec::new(),
+            searches: Vec::new(),
             profiles: Vec::new(),
             names: HashMap::new(),
             place: Place { page: Page::Start, uri: String::new() },
@@ -422,6 +437,7 @@ impl App {
         v.set_quick(model(&self.lists.quick));
         v.set_songs(model(&self.lists.songs));
         v.set_found_songs(model(&self.lists.found));
+        v.set_hints(model(&self.lists.hints));
         v.set_queue(model(&self.lists.queue));
         v.set_up_next(model(&self.lists.up_next));
         v.set_own_lists(model(&self.lists.own));
@@ -477,6 +493,10 @@ impl App {
         d.on_play_queued(|i| post(move |a| a.play_queued(i as usize)));
         d.on_add_to_queue(|uri, title| post(move |a| a.add_to_queue(&uri, &title)));
         d.on_search(|q| post(move |a| a.search(&q)));
+        d.on_suggest(|| post(|a| a.suggest()));
+        d.on_look_up(|q| post(move |a| a.look_up(&q)));
+        d.on_open_hint(|i| post(move |a| a.open_hint(i as usize)));
+        d.on_forget_searches(|| post(App::forget_searches));
         d.on_connect(|id| post(move |a| a.connect(&id)));
         d.on_cancel_connect(|| post(|a| a.view().set_connecting(false)));
         d.on_disconnect(|| post(App::disconnect));
@@ -1872,6 +1892,7 @@ impl App {
         }
         let v = self.view();
         v.set_page(place.page);
+        v.set_hinting(false);
         v.set_can_go_back(!self.history.is_empty());
         v.set_full(false);
     }
@@ -2325,26 +2346,95 @@ impl App {
         let query = query.trim().to_string();
         if query.is_empty() {
             self.found = Found::default();
+            self.found_for.clear();
+            self.asked.clear();
             self.show_found();
             return;
         }
         self.visit(Place { page: Page::Search, uri: String::new() });
-        if !self.api.has_login() {
+        if self.api.has_login() {
+            self.view().set_loading(self.found_for != query);
+            self.ask(query);
+        }
+    }
+
+    /// Asks Spotify, but only once for the same text.
+    fn ask(&mut self, query: String) {
+        if self.asked == query || self.found_for == query {
             return;
         }
-        self.view().set_loading(true);
-        let asked = query.clone();
+        self.asked = query.clone();
         self.background(
-            move |api| api.search(&query),
-            move |a, found| {
+            move |api| api.search(&query).map(|found| (query, found)),
+            |a, (query, found)| {
                 // An older response must not overwrite a newer search.
-                if a.view().get_query().trim() == asked {
-                    a.view().set_loading(false);
+                if a.view().get_query().trim() == query {
+                    a.asked.clear();
+                    a.found_for = query;
                     a.found = found;
+                    if a.place.page == Page::Search {
+                        a.view().set_loading(false);
+                    }
                     a.show_found();
+                    a.show_hints();
                 }
             },
         );
+    }
+
+    // ---- Suggestions while typing ----
+
+    fn suggest(&mut self) {
+        self.view().set_hint(-1);
+        self.show_hints();
+    }
+
+    /// Typing has paused. A single letter finds nothing useful and isn't worth a request.
+    fn look_up(&mut self, query: &str) {
+        let query = query.trim();
+        if query.chars().count() > 1 && self.api.has_login() {
+            self.ask(query.into());
+        }
+    }
+
+    fn show_hints(&mut self) {
+        let v = self.view();
+        if !v.get_hinting() {
+            return;
+        }
+        let query = v.get_query();
+        let query = query.trim();
+        let hints = if query.is_empty() {
+            self.searches.clone()
+        } else {
+            let songs: Vec<_> = self.open.tracks.iter().chain(&self.queue).map(hints::from_song).collect();
+            let own = self.library.iter().chain(self.saved.iter().flatten().flatten()).chain(&self.searches).chain(&songs);
+            hints::list(query, own, &self.found, self.found_for == query)
+        };
+        let current = self.state.track.uri.clone();
+        // The answer from Spotify must not move the selection to something else.
+        let picked = usize::try_from(v.get_hint()).ok().and_then(|i| self.lists.hints.iter().nth(i)).map(|t| t.uri);
+        let line = |c: &Collection| Tile { subtitle: hints::about(c).into(), ..tile(c, &current) };
+        self.lists.hints.set(hints.iter().map(line).collect());
+        let at = picked.and_then(|uri| hints.iter().position(|c| uri == c.uri.as_str()));
+        v.set_hint(at.map_or(-1, |i| i as i32));
+        self.hints = hints;
+    }
+
+    fn open_hint(&mut self, i: usize) {
+        self.view().set_hinting(false);
+        let Some(item) = self.hints.get(i).cloned() else { return };
+        self.searches.retain(|c| c.uri != item.uri);
+        self.searches.insert(0, item.clone());
+        self.searches.truncate(8);
+        self.kept.save(SEARCHES, &self.searches);
+        self.open(&item.uri);
+    }
+
+    fn forget_searches(&mut self) {
+        self.searches.clear();
+        self.kept.forget(SEARCHES);
+        self.show_hints();
     }
 
     /// Shows the results, all or just one kind depending on the button.
@@ -2414,6 +2504,7 @@ impl App {
     }
 
     fn failed(&mut self, e: Error) {
+        self.asked.clear();
         self.view().set_loading(false);
         self.view().set_devices_loading(false);
         self.toast(&e.to_string());
@@ -2485,6 +2576,9 @@ impl App {
         self.kept.clear();
         self.library.clear();
         self.saved = None;
+        self.searches.clear();
+        self.hints.clear();
+        self.lists.hints.set(Vec::new());
         if self.open.uri != QUEUE {
             self.open = Open { uri: std::mem::take(&mut self.open.uri), ..Default::default() };
             self.lists.songs.set(Vec::new());
@@ -2577,6 +2671,7 @@ impl App {
             self.draw_library();
             self.show_sync();
         }
+        self.searches = self.kept.load(SEARCHES).unwrap_or_default();
         if let Some(start) = self.kept.load(START) {
             self.show_start(start);
         }
@@ -3247,10 +3342,16 @@ impl App {
                 v.set_list_filter(cmd[7..].into());
                 self.filter(&cmd[7..]);
             }
-            cmd if cmd.starts_with("type:") => {
-                use slint::platform::WindowEvent;
-                for c in cmd[5..].chars() {
-                    let text: SharedString = c.into();
+            cmd if cmd.starts_with("type:") || cmd.starts_with("press:") => {
+                use slint::platform::{Key, WindowEvent};
+                let keys: Vec<SharedString> = match &cmd[cmd.find(':').unwrap_or(0) + 1..] {
+                    "down" => vec![Key::DownArrow.into()],
+                    "up" => vec![Key::UpArrow.into()],
+                    "enter" => vec![Key::Return.into()],
+                    "esc" => vec![Key::Escape.into()],
+                    words => words.replace('_', " ").chars().map(SharedString::from).collect(),
+                };
+                for text in keys {
                     self.ui.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
                     self.ui.window().dispatch_event(WindowEvent::KeyReleased { text });
                 }

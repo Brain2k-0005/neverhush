@@ -1202,3 +1202,18 @@ msgstr "Nouveau"
 
 msgid "Installed"
 msgstr "Installée"
+
+msgid "Song"
+msgstr "Titre"
+
+msgid "Episode"
+msgstr "Épisode"
+
+msgid "Playlist"
+msgstr "Playlist"
+
+msgid "Recent searches"
+msgstr "Recherches récentes"
+
+msgid "Show all results for “{}”"
+msgstr "Voir tous les résultats pour « {} »"
