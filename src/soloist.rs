@@ -4,6 +4,7 @@ use crate::audio;
 use crate::config::Sound;
 use crate::lang::{fill, tr};
 use crate::model::{Covers, Person, Track};
+use crate::rows::DJ_COVER;
 use serde_json::{Value, json};
 use std::fs::File;
 use std::io::{Read, Write};
@@ -422,7 +423,17 @@ fn name(entity: &Value) -> String {
     text(&entity["decorations"]["identity"]["name"])
 }
 
+/// What Spotify's DJ says between the songs.
+fn is_speech(e: &Value) -> bool {
+    e["uri"].as_str().is_some_and(|uri| uri.starts_with("spotify:media:"))
+}
+
 pub fn track(e: &Value) -> Track {
+    if is_speech(e) {
+        // Comes with a title like "Welcome" and nothing else.
+        let covers = Covers { mid: DJ_COVER.into(), large: DJ_COVER.into() };
+        return Track { uri: text(&e["uri"]), title: "DJ".into(), artist: "Spotify".into(), covers, ..Default::default() };
+    }
     let d = &e["decorations"];
     let cover = |size: &str| {
         let list = d["visual_identity"]["cover"].as_array();
@@ -493,7 +504,7 @@ fn parse(v: &Value) -> Option<Event> {
             let (ms, speed) = position(&v["position"]);
             Event::Position { ms, speed }
         }
-        "queue_changed" => Event::Queue(v["upcoming"].as_array()?.iter().map(|q| track(&q["item"])).collect()),
+        "queue_changed" => Event::Queue(v["upcoming"].as_array()?.iter().map(|q| &q["item"]).filter(|e| !is_speech(e)).map(track).collect()),
         "error" => Event::Rejected(text(&v["message"])),
         _ => return None,
     })
@@ -509,6 +520,16 @@ mod tests {
         let all = args_for(Some("{0.0.0}.{x}".into()), "off", Some(120));
         let wanted = ["--volume-normalization", "off", "--initial-volume", "100", "--audio-device", "{0.0.0}.{x}"];
         assert_eq!(all, wanted);
+    }
+
+    #[test]
+    fn what_the_dj_says_is_not_a_song() {
+        let speech = json!({ "uri": "spotify:media:1", "decorations": { "identity": { "name": "Welcome" } } });
+        let t = track(&speech);
+        assert_eq!((t.title.as_str(), t.artist.as_str(), t.covers.mid.as_str()), ("DJ", "Spotify", DJ_COVER));
+        let queue = json!({ "type": "queue_changed", "upcoming": [{ "item": speech }, { "item": song() }] });
+        let Some(Event::Queue(next)) = parse(&queue) else { panic!() };
+        assert_eq!(next.iter().map(|t| t.uri.as_str()).collect::<Vec<_>>(), ["spotify:track:1"]);
     }
 
     fn song() -> Value {

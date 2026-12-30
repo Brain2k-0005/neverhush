@@ -34,6 +34,8 @@ use extras::Sleep;
 pub const LIKES: &str = "spotify:likes:me";
 pub const RECENT: &str = "spotify:recent:me";
 pub const QUEUE: &str = "spotify:queue:me";
+/// Spotify's DJ. It talks between the songs and has no list that could be shown, so it can only be played.
+const DJ: &str = "spotify:playlist:37i9dQZF1EYkqdzj48dyYq";
 const PORTAL: &str = "https://developer.spotify.com/dashboard";
 const KEY_PORTAL: &str = "https://developer.spotify.com/dashboard/soloist";
 
@@ -985,6 +987,8 @@ impl App {
             });
         }
         let from_cover = self.settings.look == Look::Cover || self.view().get_cinema();
+        // While the DJ is talking, the background stays.
+        let from_cover = from_cover && t.covers.mid != rows::DJ_COVER;
         if from_cover && self.backdrop.0 != t.covers.mid && !t.covers.mid.is_empty() {
             self.backdrop.0 = t.covers.mid.clone();
             let url = t.covers.mid.clone();
@@ -1178,6 +1182,8 @@ impl App {
 
     /// Starts an address as it is.
     fn start_uri(&self, uri: String) {
+        #[cfg(feature = "demo")]
+        trace(&format!("start {uri}"));
         if self.away.is_none() {
             return self.remote.send("play", json!({ "uri": uri }));
         }
@@ -1273,7 +1279,7 @@ impl App {
 
     /// Keeps count with every new song and queues a suggestion in time.
     fn smart_step(&mut self) {
-        if self.is_smart() && self.is_playing() && self.smart.count(&self.state.track) {
+        if self.is_smart() && self.context() != DJ && self.is_playing() && self.smart.count(&self.state.track) {
             self.mix_in();
         }
     }
@@ -1378,7 +1384,13 @@ impl App {
                 let (target, remote) = (self.target(), self.at_home());
                 self.background(move |api| or_directly(api.play_in(&target, &uri, None), remote, &uri), |_, _| {});
             }
-            _ => self.start_uri(uri),
+            _ => {
+                if uri == DJ {
+                    // Takes a few seconds, Spotify puts together the songs and the first announcement.
+                    self.toast(tr("The DJ is getting ready"));
+                }
+                self.start_uri(uri);
+            }
         }
     }
 
@@ -1681,7 +1693,8 @@ impl App {
         self.tries += 1;
         let (api, remote) = (self.api.clone(), self.remote.clone());
         let context = self.settings.last_context.clone().or(self.settings.likes_context.clone());
-        let track = self.settings.last_track.clone();
+        // The DJ always begins with something new.
+        let track = self.settings.last_track.clone().filter(|_| context.as_deref() != Some(DJ));
         let play = move || {
             if take_over {
                 remote.cmd("activate");
@@ -1845,6 +1858,11 @@ impl App {
 
     fn open(&mut self, uri: &str) {
         match split_uri(uri) {
+            Some(_) if uri == DJ => {
+                if self.context() != DJ || !self.is_playing() {
+                    self.play_or_pause(DJ);
+                }
+            }
             Some(("track" | "episode", _)) => self.start_uri(uri.into()),
             Some(("artist" | "user", _)) => self.visit(Place { page: Page::Profile, uri: uri.into() }),
             Some(_) => self.visit(Place { page: Page::Collection, uri: uri.into() }),
@@ -1972,6 +1990,7 @@ impl App {
         };
         match uri {
             LIKES => return Some(simple(tr("Liked Songs"), rows::LIKES_COVER)),
+            DJ => return Some(simple("DJ", rows::DJ_COVER)),
             RECENT => return Some(simple(tr("Recently played"), "")),
             QUEUE => return Some(simple(tr("Queue"), "")),
             _ => {}
@@ -2666,8 +2685,8 @@ impl App {
         let context = self.context().to_string();
         self.lists.own.set(self.library.iter().filter(|c| c.editable).map(|c| tile(c, "")).collect());
         self.show_library_rows();
-        let mut quick = vec![tile(&self.known(LIKES).unwrap(), &context)];
-        quick.extend(self.library.iter().take(5).map(|c| tile(c, &context)));
+        let mut quick: Vec<Tile> = [LIKES, DJ].iter().filter_map(|uri| self.known(uri)).map(|c| tile(&c, &context)).collect();
+        quick.extend(self.library.iter().filter(|c| c.uri != DJ).take(4).map(|c| tile(c, &context)));
         self.lists.quick.set(quick);
         self.show_members();
     }
@@ -3322,6 +3341,10 @@ impl App {
                 self.show_members();
             }
             cmd if cmd.starts_with("library:") => self.ui.global::<Do>().invoke_show_library(cmd[8..].parse().unwrap_or(0)),
+            "speech" => {
+                let said = json!({ "uri": "spotify:media:1", "decorations": { "identity": { "name": "Welcome" } } });
+                self.on_event(Event::Track(crate::soloist::track(&said)));
+            }
             cmd if cmd.starts_with("context:") => {
                 self.state.context = cmd[8..].into();
                 self.show_context();

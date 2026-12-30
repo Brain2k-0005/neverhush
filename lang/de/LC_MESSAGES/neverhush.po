@@ -1175,3 +1175,6 @@ msgstr "Herunterladen"
 
 msgid "Neverhush is now on version {}."
 msgstr "Neverhush ist jetzt auf Version {}."
+
+msgid "The DJ is getting ready"
+msgstr "Der DJ macht sich bereit"

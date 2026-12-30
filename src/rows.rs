@@ -10,6 +10,7 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 pub const LIKES_COVER: &str = "likes";
+pub const DJ_COVER: &str = "dj";
 
 pub trait Row: Clone + 'static {
     fn url(&self) -> &str;
@@ -193,6 +194,8 @@ struct Gallery {
     clock: u64,
     scale: f32,
     likes: Image,
+    /// Small and large, because the corners are part of the picture.
+    dj: [Image; 2],
 }
 
 /// After that the placeholder stays until the window is reopened.
@@ -212,7 +215,10 @@ fn capacity(kind: Kind) -> usize {
 
 pub fn init(loader: Loader) {
     let likes = Image::load_from_svg_data(include_bytes!("../ui/icons/likes.svg")).unwrap_or_default();
-    GALLERY.set(Some(Gallery { loader, ready: HashMap::new(), waiting: HashMap::new(), failed: HashMap::new(), clock: 0, scale: 1.0, likes }));
+    let dj = include_str!("../ui/icons/dj.svg");
+    let dj = [dj.into(), dj.replace("rx=\"25\"", "rx=\"8\"")]
+        .map(|svg: String| Image::load_from_svg_data(svg.as_bytes()).unwrap_or_default());
+    GALLERY.set(Some(Gallery { loader, ready: HashMap::new(), waiting: HashMap::new(), failed: HashMap::new(), clock: 0, scale: 1.0, likes, dj }));
 }
 
 fn lookup(url: &str, kind: Kind, waiter: impl FnOnce() -> Waiter) -> Option<(Image, Option<[u8; 3]>)> {
@@ -223,6 +229,9 @@ fn lookup(url: &str, kind: Kind, waiter: impl FnOnce() -> Waiter) -> Option<(Ima
         let g = g.as_mut()?;
         if url == LIKES_COVER {
             return Some((g.likes.clone(), None));
+        }
+        if url == DJ_COVER {
+            return Some((g.dj[matches!(kind, Kind::Cover(120..)) as usize].clone(), None));
         }
         g.clock += 1;
         let key = (url.to_string(), kind);
