@@ -119,6 +119,7 @@ struct Timers {
     sleep: Timer,
     sync: Timer,
     learn: Timer,
+    waits: Timer,
     intro: Timer,
 }
 
@@ -157,6 +158,8 @@ pub struct App {
     library_known: bool,
     /// Spotify wants a break or the network is having trouble, reading the library is on hold.
     sync_stuck: Option<String>,
+    /// Breaks that are being counted down on screen.
+    waits: Vec<Wait>,
     /// Playlists that are currently being changed.
     changing: HashSet<String>,
     /// When the playlists were last fetched.
@@ -271,6 +274,23 @@ fn start_page(api: &Api) -> Result<[Option<Vec<Collection>>; 4], Error> {
     Ok([known.then_some(albums), top, or_none(api.saved_albums())?, or_none(api.saved_shows())?])
 }
 
+/// Where it says that Spotify wants a break.
+#[derive(Clone, Copy, PartialEq)]
+enum Hint {
+    /// In the wizard and above the playlists.
+    Sync,
+    Home,
+    Songs,
+}
+
+struct Wait {
+    place: Hint,
+    /// In seconds since 1970.
+    until: u64,
+    /// If there is something else by now, it is left alone.
+    shown: String,
+}
+
 /// The error and what Neverhush does about it.
 fn and_then(e: &Error) -> String {
     match e {
@@ -333,6 +353,7 @@ impl App {
             pages_read: 0,
             library_known: false,
             sync_stuck: None,
+            waits: Vec::new(),
             changing: HashSet::new(),
             listed: Instant::now(),
             like_asked: Cell::new(Instant::now()),
@@ -2246,7 +2267,7 @@ impl App {
             }
             Err(Error::LoggedOut) => self.failed(Error::LoggedOut),
             Err(e) => {
-                self.view().set_empty_hint(and_then(&e).into());
+                self.explain(Hint::Songs, &e);
                 let uri = uri.to_string();
                 let wait = again_in(&e, self.open.fails);
                 self.open.fails += 1;
@@ -2431,6 +2452,62 @@ impl App {
         }
     }
 
+    /// Says what is wrong. If Spotify wants a break, the remaining time counts down.
+    fn explain(&mut self, place: Hint, e: &Error) {
+        let text = and_then(e);
+        self.waits.retain(|w| w.place != place);
+        if let Error::Slow(seconds) = e {
+            self.waits.push(Wait { place, until: crate::spotify::now() + seconds, shown: text.clone() });
+            if !self.timers.waits.running() {
+                self.timers.waits.start(TimerMode::Repeated, Duration::from_secs(5), || post(App::count_down));
+            }
+        }
+        match place {
+            Hint::Sync => {
+                self.sync_stuck = Some(text);
+                self.show_sync();
+            }
+            Hint::Home => self.view().set_home_hint(text.into()),
+            Hint::Songs => self.view().set_empty_hint(text.into()),
+        }
+    }
+
+    fn count_down(&mut self) {
+        let mut waits = std::mem::take(&mut self.waits);
+        waits.retain_mut(|w| {
+            let v = self.view();
+            let there = match w.place {
+                Hint::Sync => self.sync_stuck.as_deref() == Some(&w.shown),
+                Hint::Home => v.get_home_hint() == w.shown.as_str(),
+                Hint::Songs => v.get_empty_hint() == w.shown.as_str(),
+            };
+            let left = w.until.saturating_sub(crate::spotify::now());
+            if !there || left == 0 {
+                return false;
+            }
+            let text = and_then(&Error::Slow(left));
+            if text != w.shown {
+                match w.place {
+                    Hint::Sync => {
+                        if v.get_library_hint() == w.shown.as_str() {
+                            v.set_library_hint((&text).into());
+                        }
+                        self.sync_stuck = Some(text.clone());
+                        self.show_sync();
+                    }
+                    Hint::Home => v.set_home_hint((&text).into()),
+                    Hint::Songs => v.set_empty_hint((&text).into()),
+                }
+                w.shown = text;
+            }
+            true
+        });
+        self.waits = waits;
+        if self.waits.is_empty() {
+            self.timers.waits.stop();
+        }
+    }
+
     /// How far along Neverhush is with the library. The wizard only opens the app once everything has been read.
     fn show_sync(&self) {
         let v = self.view();
@@ -2526,7 +2603,7 @@ impl App {
                 match result {
                     Ok(v) => then(a, v),
                     Err(e @ (Error::Slow(_) | Error::Other(_))) => {
-                        a.view().set_home_hint(and_then(&e).into());
+                        a.explain(Hint::Home, &e);
                         Timer::single_shot(again_in(&e, attempt), move || post(move |a| a.insist(attempt + 1, work, then)));
                     }
                     Err(e) => a.failed(e),
@@ -2550,10 +2627,8 @@ impl App {
                     Ok(lists) => a.show_library(lists),
                     Err(Error::LoggedOut) => a.failed(Error::LoggedOut),
                     Err(e) => {
-                        let hint = and_then(&e);
-                        a.view().set_library_hint((&hint).into());
-                        a.sync_stuck = Some(hint);
-                        a.show_sync();
+                        a.explain(Hint::Sync, &e);
+                        a.view().set_library_hint(a.sync_stuck.as_deref().unwrap_or_default().into());
                         Timer::single_shot(again_in(&e, attempt), move || {
                             post(move |a| a.load_playlists(attempt + 1));
                         });
@@ -2846,8 +2921,7 @@ impl App {
                     // Spotify doesn't hand out this playlist, don't keep asking again.
                     Err(Error::Status(403 | 404)) => None,
                     Err(e) => {
-                        a.sync_stuck = Some(and_then(&e));
-                        a.show_sync();
+                        a.explain(Hint::Sync, &e);
                         return a.learn_in(again_in(&e, 0).max(Duration::from_secs(60)));
                     }
                 };
