@@ -394,8 +394,8 @@ component DjSheet inherits Panel {
         }
         if View.wish-said != "" : Bubble { text: View.wish-said; mine: true; }
         if View.wish-said != "" : Bubble { text: View.wish-answer; }
+        // Together they are exactly as wide as the window, no matter how long the words are.
         if View.wish-said == "" : HorizontalLayout {
-            alignment: start;
             spacing: 6px;
             for idea in [@tr("Chill"), @tr("Party"), @tr("Workout"), @tr("Focus")] : Chip {
                 text: idea;

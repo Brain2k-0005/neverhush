@@ -1318,7 +1318,7 @@ msgid "Workout"
 msgstr "Sport"
 
 msgid "Focus"
-msgstr "Concentration"
+msgstr "Focus"
 
 msgid "What do you want to hear?"
 msgstr "Que veux-tu écouter ?"
