@@ -43,26 +43,36 @@ impl App {
 
     // ---- Sync with the phone ----
 
-    /// Spotify doesn't report changes on its own, so Neverhush checks while you're looking.
+    /// Spotify doesn't report changes on its own, so Neverhush checks when you come back to the window, and rarely in
+    /// between. Every request counts towards a quota that would otherwise be used up before the evening.
     pub fn sync(&mut self) {
-        let busy = self.syncing || !self.moves.is_empty() || !self.changing.is_empty() || self.api.break_left().is_some();
+        let busy = self.syncing || !self.moves.is_empty() || !self.changing.is_empty();
         let watching = self.visible() && !self.ui.window().is_minimized();
         if busy || !watching || self.view().get_offline() || !self.api.has_login() {
             return;
         }
+        let in_front = window::in_front(self.ui.window());
+        let came_back = in_front && !self.in_front;
+        self.in_front = in_front;
+        let due = |last: Instant, minutes: u64| last.elapsed() > Duration::from_secs(60 * if came_back { 1 } else { minutes });
+        let (lists_due, like_due) = (due(self.listed, 10), due(self.like_asked.get(), 3));
+        if !lists_due && !like_due {
+            return;
+        }
         self.syncing = true;
         let (api, song) = (self.api.clone(), self.state.track.uri.clone());
-        // The playlists take several requests, so only every other time.
-        let lists_due = self.listed.elapsed() > Duration::from_secs(50);
         let likes_open = lists_due && self.open.uri == LIKES;
         if lists_due {
             self.listed = Instant::now();
+        }
+        if like_due {
+            self.like_asked.set(Instant::now());
         }
         thread::spawn(move || {
             // Errors don't matter here, the next attempt comes soon.
             let news = News {
                 lists: if lists_due { api.playlists().ok() } else { None },
-                liked: if is_playable(&song) { api.is_liked(&song).ok().map(|on| (song, on)) } else { None },
+                liked: if like_due && is_playable(&song) { api.is_liked(&song).ok().map(|on| (song, on)) } else { None },
                 likes: if likes_open { api.tracks(LIKES, 0).ok() } else { None },
             };
             post(move |a| {

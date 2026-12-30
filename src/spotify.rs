@@ -7,15 +7,17 @@ use crate::lang::{self, fill, tr};
 use crate::model::{Collection, Covers, Device, Person, Track, split_uri, fold};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const API: &str = "https://api.spotify.com/v1";
 const TOKEN: &str = "https://accounts.spotify.com/api/token";
@@ -45,7 +47,10 @@ impl std::fmt::Display for Error {
             Error::Status(403) => f.write_str(tr("Spotify doesn't allow this for this login.")),
             Error::Status(404) => f.write_str(tr("This is not on Spotify (anymore).")),
             Error::Slow(..90) => f.write_str(tr("Spotify is asking for a short break.")),
-            Error::Slow(s) => f.write_str(&fill("Spotify is asking for a break of about {} min.", &[&s.div_ceil(60)])),
+            Error::Slow(s @ ..5400) => f.write_str(&fill("Spotify is asking for a break of about {} min.", &[&s.div_ceil(60)])),
+            Error::Slow(s) => {
+                f.write_str(&fill("The Spotify quota for your app ID is used up for now, it continues in about {} hours.", &[&((s + 1800) / 3600)]))
+            }
             Error::Status(c) => f.write_str(&fill("Spotify replied with error {}.", &[c])),
             Error::Other(e) => f.write_str(&fill("No connection to Spotify: {}", &[e])),
         }
@@ -53,6 +58,33 @@ impl std::fmt::Display for Error {
 }
 
 type Result<T> = std::result::Result<T, Error>;
+
+/// Up to here Spotify only wants to be asked more slowly. Longer breaks mean that a quota is used up.
+const SHORT: u64 = 120;
+
+#[derive(Serialize, Deserialize)]
+struct Remembered {
+    client_id: String,
+    me: String,
+    breaks: HashMap<String, u64>,
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
+}
+
+/// Requests that presumably share a quota: the same address, no matter for which playlist or artist. Spotify doesn't
+/// publish the exact groups.
+fn kind(method: &str, path: &str) -> String {
+    let mut out = method.to_string() + " ";
+    let mut id = false;
+    for part in path.split('?').next().unwrap_or_default().split('/').skip(1) {
+        out += "/";
+        out += if id { "*" } else { part };
+        id = !id && matches!(part, "playlists" | "albums" | "shows" | "artists" | "users") && !out.starts_with(&format!("{method} /me/"));
+    }
+    out
+}
 
 fn other(e: impl std::fmt::Display) -> Error {
     Error::Other(e.to_string())
@@ -73,8 +105,9 @@ pub struct Api {
     /// May this sign-in change playlists? Sign-ins from older versions may not.
     can_edit: AtomicBool,
     me: Mutex<String>,
-    /// Until then Spotify wants no requests. Asking anyway only makes the break longer.
-    quiet_until: Mutex<Option<Instant>>,
+    /// Until when Spotify wants no requests, in seconds since 1970, for each kind of request. Everything under "".
+    /// Personal apps only get a certain number of requests per kind, and a break can last for many hours.
+    breaks: Mutex<HashMap<String, u64>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -120,7 +153,30 @@ impl Api {
     }
 
     fn with(client_id: &str, file: PathBuf, agent: ureq::Agent) -> Self {
-        Self { base: API.into(), client_id: client_id.into(), file, agent, token: Mutex::new(None), can_edit: AtomicBool::new(false), me: Mutex::default(), quiet_until: Mutex::default() }
+        Self { base: API.into(), client_id: client_id.into(), file, agent, token: Mutex::new(None), can_edit: AtomicBool::new(false), me: Mutex::default(), breaks: Mutex::default() }.remembering()
+    }
+
+    /// Breaks and the account's ID survive a restart, otherwise every start would ask in vain again.
+    fn remembering(self) -> Self {
+        let saved: Option<Remembered> = self.memory().and_then(|p| serde_json::from_slice(&std::fs::read(p).ok()?).ok());
+        if let Some(saved) = saved.filter(|s| s.client_id == self.client_id) {
+            *self.me.lock().unwrap() = saved.me;
+            *self.breaks.lock().unwrap() = saved.breaks;
+        }
+        self
+    }
+
+    fn remember(&self) {
+        let (me, mut breaks) = (self.me.lock().unwrap().clone(), self.breaks.lock().unwrap().clone());
+        breaks.retain(|_, until| *until > now());
+        let all = Remembered { client_id: self.client_id.clone(), me, breaks };
+        if let (Some(path), Ok(json)) = (self.memory(), serde_json::to_vec(&all)) {
+            let _ = config::write_atomic(&path, &json);
+        }
+    }
+
+    fn memory(&self) -> Option<PathBuf> {
+        self.file.parent().filter(|p| p.is_dir()).map(|p| p.join("spotify-breaks.json"))
     }
 
     pub fn has_login(&self) -> bool {
@@ -134,6 +190,11 @@ impl Api {
     pub fn logout(&self) {
         *self.token.lock().unwrap() = None;
         let _ = std::fs::remove_file(&self.file);
+        self.me.lock().unwrap().clear();
+        self.breaks.lock().unwrap().clear();
+        if let Some(path) = self.memory() {
+            let _ = std::fs::remove_file(path);
+        }
     }
 
     /// Opens Spotify's sign-in page in the browser and waits for the return.
@@ -168,7 +229,7 @@ impl Api {
             200 => {}
             400 | 401 => return Err(Error::LoggedOut),
             429 => {
-                self.take_break(30);
+                self.take_break("", 30);
                 return Err(Error::Slow(30));
             }
             code => return Err(Error::Status(code)),
@@ -197,21 +258,28 @@ impl Api {
         self.exchange(&[("grant_type", "refresh_token"), ("refresh_token", &refresh), ("client_id", &self.client_id)])
     }
 
-    /// How long Spotify still wants to be left alone, in seconds.
-    pub fn break_left(&self) -> Option<u64> {
-        let left = (*self.quiet_until.lock().unwrap())?.checked_duration_since(Instant::now())?;
-        Some(left.as_secs() + 1)
+    /// How long Spotify still wants to be left alone with this kind of request, in seconds.
+    fn break_left(&self, kind: &str) -> Option<u64> {
+        let breaks = self.breaks.lock().unwrap();
+        let until = *breaks.get(kind).max(breaks.get(""))?;
+        until.checked_sub(now()).filter(|left| *left > 0)
     }
 
-    fn take_break(&self, seconds: u64) {
-        let until = Instant::now() + Duration::from_secs(seconds.min(24 * 3600));
-        let mut quiet = self.quiet_until.lock().unwrap();
-        *quiet = Some(quiet.map_or(until, |q| q.max(until)));
+    fn take_break(&self, kind: &str, seconds: u64) {
+        let until = now() + seconds.clamp(1, 24 * 3600);
+        let mut breaks = self.breaks.lock().unwrap();
+        let entry = breaks.entry(kind.into()).or_default();
+        *entry = until.max(*entry);
+        drop(breaks);
+        if seconds > SHORT {
+            self.remember();
+        }
     }
 
     fn call(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value> {
+        let kind = kind(method, path);
         for attempt in 0..3 {
-            match self.break_left() {
+            match self.break_left(&kind) {
                 // Short breaks go unnoticed.
                 Some(left @ ..=3) if attempt < 2 => thread::sleep(Duration::from_secs(left)),
                 Some(left) => return Err(Error::Slow(left)),
@@ -241,14 +309,17 @@ impl Api {
                 200..=299 => return Ok(r.body_mut().read_json().unwrap_or(Value::Null)),
                 401 if attempt == 0 => *self.token.lock().unwrap() = None,
                 429 => {
-                    let asked = r.headers().get("retry-after").and_then(|h| h.to_str().ok()?.parse().ok());
-                    self.take_break(asked.unwrap_or(5));
+                    let asked = r.headers().get("retry-after").and_then(|h| h.to_str().ok()?.parse().ok()).unwrap_or(5);
+                    let answer: Value = r.body_mut().read_json().unwrap_or_default();
+                    // Too fast applies to everything. A used up quota only applies to this kind of request.
+                    let quota = answer["error"]["reason"] == "QUOTA_EXCEEDED" || asked > SHORT;
+                    self.take_break(if quota { &kind } else { "" }, asked);
                 }
                 401 => return Err(Error::LoggedOut),
                 code => return Err(Error::Status(code)),
             }
         }
-        Err(Error::Slow(self.break_left().unwrap_or(1)))
+        Err(Error::Slow(self.break_left(&kind).unwrap_or(1)))
     }
 
     fn get(&self, path: &str) -> Result<Value> {
@@ -258,6 +329,7 @@ impl Api {
     pub fn my_name(&self) -> Result<String> {
         let me = self.get("/me")?;
         *self.me.lock().unwrap() = text(&me["id"]);
+        self.remember();
         Ok(text(&me["display_name"]))
     }
 
@@ -285,6 +357,10 @@ impl Api {
     }
 
     pub fn playlists(&self) -> Result<Vec<Collection>> {
+        // Without the ID, none of the playlists would count as your own.
+        if self.me.lock().unwrap().is_empty() {
+            self.my_name()?;
+        }
         let me = self.me();
         self.all("/me/playlists", |p| playlist(p, &me))
     }
@@ -861,10 +937,10 @@ mod tests {
     fn a_break_is_kept_without_asking_again() {
         // No login either: if the break didn't come first, the answer would be `LoggedOut`.
         let api = Api::new("", "does-not-exist".into());
-        assert!(api.break_left().is_none());
+        assert!(api.break_left("GET /me").is_none());
         assert!(matches!(api.get("/me"), Err(Error::LoggedOut)));
-        api.take_break(600);
-        api.take_break(5);
+        api.take_break("", 600);
+        api.take_break("", 5);
         assert!(matches!(api.get("/me"), Err(Error::Slow(595..=600))), "a shorter break must not end a longer one");
     }
 
@@ -895,6 +971,37 @@ mod tests {
             assert!(matches!(api.get("/me"), Err(Error::Slow(590..=601))));
         }
         assert_eq!(count.load(Ordering::SeqCst), 1, "only the first request may reach Spotify");
+    }
+
+    #[test]
+    fn a_used_up_quota_only_stops_its_own_kind() {
+        let used_up = "429 Too Many Requests\r\nRetry-After: 54300\r\nContent-Length: 46\r\nConnection: close\r\n\r\n\
+                       {\"error\":{\"reason\":\"QUOTA_EXCEEDED\",\"a\":1234}}";
+        let fine = "200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\n{\"id\":\"a\"}";
+        let (mut api, count) = server(vec![used_up, fine]);
+        let dir = std::env::temp_dir().join(format!("neverhush-breaks-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        api.file = dir.join("spotify.session");
+        assert!(matches!(api.get("/playlists/a/items?limit=50"), Err(Error::Slow(54000..))));
+        assert!(matches!(api.get("/playlists/b/items?limit=50"), Err(Error::Slow(54000..))));
+        assert_eq!(api.my_name().unwrap(), "");
+        assert_eq!(count.load(Ordering::SeqCst), 2);
+        let restarted = Api::new("x", dir.join("spotify.session"));
+        assert!(matches!(restarted.get("/playlists/c/items"), Err(Error::Slow(54000..))), "still known after a restart");
+        assert_eq!(restarted.me(), "a");
+        assert!(Api::new("y", dir.join("spotify.session")).break_left("GET /playlists/*/items").is_none());
+        restarted.logout();
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn requests_of_the_same_kind_belong_together() {
+        assert_eq!(kind("GET", "/playlists/37i9/items?limit=50"), "GET /playlists/*/items");
+        assert_eq!(kind("GET", "/me/playlists?limit=50"), "GET /me/playlists");
+        assert_eq!(kind("GET", "/me/albums?offset=50"), "GET /me/albums");
+        assert_eq!(kind("GET", "/artists/x"), "GET /artists/*");
+        assert_ne!(kind("PUT", "/me/library?uris=a"), kind("DELETE", "/me/library?uris=a"));
     }
 
     #[test]

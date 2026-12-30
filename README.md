@@ -31,7 +31,7 @@ An assistant guides you through everything on first launch. Later you find it un
 
 - Every playlist can be searched and sorted by title, artist, album or length. A second click reverses the order. What plays is exactly what you see.
 - A short intro runs at launch, a click skips it. `packaging/letters.py` cuts its parts out of the wordmark.
-- The open window syncs with Spotify, so changes made on your phone show up: the heart within 30 seconds, playlists and the open list within a minute.
+- The open window syncs with Spotify, so changes made on your phone show up: as soon as you come back to the window, otherwise the heart within three minutes and playlists within ten. Spotify only allows a limited number of requests, so Neverhush asks sparingly.
 - The background follows the cover, stays dark purple like the logo or takes a color of your choice (Settings, Appearance).
 - Full screen (F11 or the button next to the volume) shows only the cover with its colors blurred behind it. The bar appears when you move the mouse. Spotify doesn't give videos to third-party apps.
 - "Fewer animations" turns transitions off. Without a choice of your own, the Windows setting applies.

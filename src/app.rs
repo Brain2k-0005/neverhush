@@ -17,7 +17,7 @@ use crate::spotify::{Api, Error, Found, REDIRECT, Profile};
 use crate::{AppWindow, Do, Output, Page, Shelf, Song, SoundApp, Tile, Tray, View, window};
 use serde_json::{Value, json};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -152,6 +152,10 @@ pub struct App {
     changing: HashSet<String>,
     /// When the playlists were last fetched.
     listed: Instant,
+    /// When Neverhush last asked about the heart.
+    like_asked: Cell<Instant>,
+    /// Was the window in front at the last look?
+    in_front: bool,
     /// A sync with the phone is currently running.
     syncing: bool,
     /// Saved albums and podcasts, `None` until they are loaded.
@@ -227,10 +231,10 @@ type StartPage = (Vec<Collection>, Vec<Collection>, [Vec<Collection>; 2]);
 fn start_page(api: &Api) -> Result<StartPage, Error> {
     /// One missing shelf doesn't matter, but during a break all of them would be missing.
     fn or_empty<T: Default>(shelf: Result<T, Error>) -> Result<T, Error> {
-        if let Err(Error::Slow(_)) = shelf { shelf } else { Ok(shelf.unwrap_or_default()) }
+        if let Err(Error::Slow(..=120)) = shelf { shelf } else { Ok(shelf.unwrap_or_default()) }
     }
     let mut albums = Vec::<Collection>::new();
-    for t in api.recent()?.into_iter().filter(|t| !t.album_uri.is_empty()) {
+    for t in or_empty(api.recent())?.into_iter().filter(|t| !t.album_uri.is_empty()) {
         if !albums.iter().any(|a| a.uri == t.album_uri) {
             albums.push(Collection {
                 uri: t.album_uri,
@@ -250,6 +254,14 @@ fn start_page(api: &Api) -> Result<StartPage, Error> {
         ..Default::default()
     });
     Ok((albums, top.collect(), [or_empty(api.saved_albums())?, or_empty(api.saved_shows())?]))
+}
+
+/// The error and what Neverhush does about it.
+fn and_then(e: &Error) -> String {
+    match e {
+        Error::Slow(5400..) => fill("{} Neverhush then carries on by itself.", &[e]),
+        _ => fill("{} Neverhush will try again shortly.", &[e]),
+    }
 }
 
 /// When to try again after an error: when Spotify says so, otherwise with growing distance.
@@ -303,6 +315,8 @@ impl App {
             sync_stuck: None,
             changing: HashSet::new(),
             listed: Instant::now(),
+            like_asked: Cell::new(Instant::now()),
+            in_front: false,
             syncing: false,
             saved: None,
             library_filter: String::new(),
@@ -511,7 +525,7 @@ impl App {
         self.update_timers();
         self.sync();
         if !self.timers.sync.running() {
-            self.timers.sync.start(TimerMode::Repeated, Duration::from_secs(30), || post(App::sync));
+            self.timers.sync.start(TimerMode::Repeated, Duration::from_secs(5), || post(App::sync));
         }
     }
 
@@ -2065,7 +2079,7 @@ impl App {
             }
             Err(Error::LoggedOut) => self.failed(Error::LoggedOut),
             Err(e) => {
-                self.view().set_empty_hint(fill("{} Neverhush will try again shortly.", &[&e]).into());
+                self.view().set_empty_hint(and_then(&e).into());
                 let uri = uri.to_string();
                 let wait = again_in(&e, self.open.fails);
                 self.open.fails += 1;
@@ -2250,7 +2264,7 @@ impl App {
         v.set_syncing(!self.library_known || now.pages_left > 0);
         v.set_sync_percent(if self.library_known { now.percent } else { 0 });
         v.set_sync_text(match (&self.sync_stuck, self.library_known) {
-            (Some(why), _) => fill("{} Neverhush will try again shortly.", &[why]).into(),
+            (Some(why), _) => why.into(),
             (None, false) => tr("Loading your playlists.").into(),
             (None, true) => {
                 let (done, all) = now.lists;
@@ -2304,7 +2318,7 @@ impl App {
                 match result {
                     Ok(v) => then(a, v),
                     Err(e @ (Error::Slow(_) | Error::Other(_))) => {
-                        a.view().set_home_hint(fill("{} Neverhush will try again shortly.", &[&e]).into());
+                        a.view().set_home_hint(and_then(&e).into());
                         Timer::single_shot(again_in(&e, attempt), move || post(move |a| a.insist(attempt + 1, work, then)));
                     }
                     Err(e) => a.failed(e),
@@ -2328,9 +2342,9 @@ impl App {
                     Ok(lists) => a.show_library(lists),
                     Err(Error::LoggedOut) => a.failed(Error::LoggedOut),
                     Err(e) => {
-                        let hint = fill("{} Neverhush will try again shortly.", &[&e]);
-                        a.view().set_library_hint(hint.into());
-                        a.sync_stuck = Some(e.to_string());
+                        let hint = and_then(&e);
+                        a.view().set_library_hint((&hint).into());
+                        a.sync_stuck = Some(hint);
                         a.show_sync();
                         Timer::single_shot(again_in(&e, attempt), move || {
                             post(move |a| a.load_playlists(attempt + 1));
@@ -2365,6 +2379,9 @@ impl App {
         let context = self.context().to_string();
         let loading = &Vec::new();
         let (items, none) = match (self.view().get_library_kind(), &self.saved) {
+            (0, _) if !self.library_known => {
+                (loading, self.sync_stuck.as_deref().unwrap_or_else(|| tr("Loading your playlists.")))
+            }
             (0, _) => (&self.library, tr("You don't have any playlists yet.")),
             (_, None) => (loading, tr("Loading.")),
             (1, Some([albums, _])) => (albums, tr("You haven't saved any albums yet. Use the heart on an album page.")),
@@ -2397,6 +2414,7 @@ impl App {
         if !can {
             return;
         }
+        self.like_asked.set(Instant::now());
         // Errors here are unimportant, the heart just stays empty.
         let api = self.api.clone();
         thread::spawn(move || {
@@ -2591,7 +2609,7 @@ impl App {
                     // Spotify doesn't hand out this playlist, don't keep asking again.
                     Err(Error::Status(403 | 404)) => Vec::new(),
                     Err(e) => {
-                        failed = Some(e.to_string());
+                        failed = Some(e);
                         break;
                     }
                 };
@@ -2615,8 +2633,8 @@ impl App {
                     return;
                 }
                 a.pages_read = 0;
-                let pause = Duration::from_secs(if failed.is_some() { api.break_left().unwrap_or(0).max(60) } else { 2 });
-                a.sync_stuck = failed;
+                let pause = failed.as_ref().map_or(Duration::from_secs(2), |e| again_in(e, 0).max(Duration::from_secs(60)));
+                a.sync_stuck = failed.as_ref().map(and_then);
                 a.show_sync();
                 if !a.members.outdated(&a.library).is_empty() {
                     Timer::single_shot(pause, || post(App::learn_members));

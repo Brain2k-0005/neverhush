@@ -1145,3 +1145,9 @@ msgstr "Abre Spotify en el móvil, elige «Neverhush» como dispositivo y pon un
 
 msgid "Open anyway"
 msgstr "Abrir de todos modos"
+
+msgid "The Spotify quota for your app ID is used up for now, it continues in about {} hours."
+msgstr "La cuota de Spotify de tu ID de app se ha agotado por ahora, seguirá en unas {} horas."
+
+msgid "{} Neverhush then carries on by itself."
+msgstr "{} Neverhush continuará entonces por sí solo."

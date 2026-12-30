@@ -13,6 +13,11 @@ pub fn set_fullscreen(_: &slint::Window, _: bool) {}
 pub fn set_mini(_: bool) {}
 pub fn polish(_: &slint::Window) {}
 
+/// Is this the window the user is currently working in?
+pub fn in_front(window: &slint::Window) -> bool {
+    window.with_winit_window(|w| w.has_focus()).unwrap_or(true)
+}
+
 /// Position and size in physical pixels: left, top, width, height.
 pub type Spot = [i32; 4];
 

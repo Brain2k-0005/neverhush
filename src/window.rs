@@ -15,7 +15,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForSingleObject};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_STYLE, GetSystemMetrics, GetWindowLongW, GetWindowRect, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_SHARED, LoadImageW, MA_NOACTIVATE, SM_CXICON, SM_CXSMICON,
+    GWL_STYLE, GetForegroundWindow, GetSystemMetrics, GetWindowLongW, GetWindowRect, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_SHARED, LoadImageW, MA_NOACTIVATE, SM_CXICON, SM_CXSMICON,
     SPI_GETCLIENTAREAANIMATION, SW_SHOWNORMAL, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW, SetForegroundWindow,
     SWP_NOACTIVATE, SWP_NOZORDER, SetWindowLongW, SetWindowPos, SystemParametersInfoW, WM_EXITSIZEMOVE, WM_MOUSEACTIVATE, WM_NCACTIVATE, WM_NCLBUTTONDOWN, WM_NCPAINT, WM_SETICON, WM_SETTEXT, WS_VISIBLE,
 };
@@ -69,6 +69,12 @@ pub fn put(window: &slint::Window, to: Spot) -> bool {
         let _ = unsafe { SetWindowPos(hwnd, None, to[0], to[1], to[2], to[3], SWP_NOZORDER | SWP_NOACTIVATE) };
     }
     spot(window) == Some(to)
+}
+
+/// Is this the window the user is currently working in?
+pub fn in_front(window: &slint::Window) -> bool {
+    // SAFETY: takes nothing and only reads.
+    handle(window).is_some_and(|hwnd| unsafe { GetForegroundWindow() } == hwnd)
 }
 
 /// From now on the window counts as the mini player: clicking it doesn't bring it to the front, so a game stays
