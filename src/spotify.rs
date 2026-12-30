@@ -371,23 +371,24 @@ impl Api {
         Ok(playlist(&self.call("POST", "/me/playlists", Some(json!({ "name": name, "public": false })))?, &me))
     }
 
-    pub fn add_to_playlist(&self, playlist: &str, uri: &str) -> Result<()> {
+    /// Like every change to a playlist, this returns its new snapshot.
+    pub fn add_to_playlist(&self, playlist: &str, uri: &str) -> Result<String> {
         self.change_playlist("POST", playlist, json!({ "uris": [uri] }))
     }
 
     /// Removes a song, even if it appears several times in the playlist.
-    pub fn remove_from_playlist(&self, playlist: &str, uri: &str) -> Result<()> {
+    pub fn remove_from_playlist(&self, playlist: &str, uri: &str) -> Result<String> {
         self.change_playlist("DELETE", playlist, json!({ "items": [{ "uri": uri }] }))
     }
 
     /// Moves a song. `before` counts as if the song were still in its old place.
-    pub fn move_in_playlist(&self, playlist: &str, from: usize, before: usize) -> Result<()> {
+    pub fn move_in_playlist(&self, playlist: &str, from: usize, before: usize) -> Result<String> {
         self.change_playlist("PUT", playlist, json!({ "range_start": from, "insert_before": before, "range_length": 1 }))
     }
 
-    fn change_playlist(&self, method: &str, playlist: &str, body: Value) -> Result<()> {
+    fn change_playlist(&self, method: &str, playlist: &str, body: Value) -> Result<String> {
         let Some(("playlist", id)) = split_uri(playlist) else { return Err(Error::Status(404)) };
-        self.call(method, &format!("/playlists/{id}/items"), Some(body)).map(drop)
+        self.call(method, &format!("/playlists/{id}/items"), Some(body)).map(|v| text(&v["snapshot_id"]))
     }
 
     /// Several pages at once. If one fails, everything before it counts.
@@ -404,15 +405,15 @@ impl Api {
         Ok((all, total))
     }
 
-    /// Addresses of all songs in a playlist. Takes its time, so that Spotify doesn't throttle: nobody waits for this,
+    /// All songs in a playlist. Takes its time, so that Spotify doesn't throttle: nobody waits for this,
     /// and right after installing there may be hundreds of pages. `read` hears about every finished page.
-    pub fn members(&self, playlist: &str, read: impl Fn(usize)) -> Result<Vec<String>> {
+    pub fn members(&self, playlist: &str, read: impl Fn(usize)) -> Result<Vec<Track>> {
         let (mut all, mut offset) = (Vec::new(), 0);
         loop {
             let (tracks, total) = self.tracks(playlist, offset)?;
             offset += PAGE;
             let done = tracks.is_empty() || offset >= total;
-            all.extend(tracks.into_iter().map(|t| t.uri).filter(|u| !u.is_empty()));
+            all.extend(tracks);
             if done {
                 return Ok(all);
             }

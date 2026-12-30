@@ -15,13 +15,14 @@ The folder ".neverhush" on your computer contains:
 - your Soloist key and the player's login (managed by Soloist)
 - the login for your library. On Windows it is encrypted with your user
   account, on Mac and Linux only your user account can read the file
-- cached covers and music data
+- cached covers and music data, and the song lists of your library, so that
+  Neverhush has to ask Spotify less often
 - the recap: which songs you listened to here and for how long. You can delete
   it on the "Recap" page
 - after a crash, a short note about where it happened
 
 Neverhush doesn't use cookies. "Log out" in the settings deletes the login for
-your library. Everything else is gone when you delete the folder.
+your library and its song lists. Everything else is gone when you delete the folder.
 
 
 NEVERHUSH.COM

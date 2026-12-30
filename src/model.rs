@@ -1,6 +1,9 @@
 //! Lean data types that travel between Soloist, Web API and UI.
 
-#[derive(Debug, Clone, Default, PartialEq)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Covers {
     /// About 300 px, for lists and tiles.
     pub mid: String,
@@ -9,13 +12,15 @@ pub struct Covers {
 }
 
 /// Artist or Spotify user whose profile can be opened.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Person {
     pub uri: String,
     pub name: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Track {
     pub uri: String,
     pub title: String,
@@ -30,7 +35,8 @@ pub struct Track {
 }
 
 /// Playlist, album, artist or podcast.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Collection {
     pub uri: String,
     pub title: String,

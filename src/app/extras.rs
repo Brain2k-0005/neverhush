@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::folders::{self, Folder, Line};
+use crate::model::pull;
 use crate::hotkeys::{self, Keys, Refused};
 use crate::recap;
 use crate::{Bar, Hotkey};
@@ -86,11 +87,14 @@ impl App {
     }
 
     pub(super) fn synced(&mut self, news: News) {
-        let mut stale = false;
         if let Some(lists) = news.lists {
             let open = |lists: &[Collection]| lists.iter().find(|c| c.uri == self.open.uri).cloned();
             if let (Some(old), Some(new)) = (open(&self.library), open(&lists)) {
-                stale = old.snapshot != new.snapshot;
+                let stale = old.snapshot != new.snapshot;
+                if stale {
+                    // Before the library, so that it isn't read a second time for the check marks.
+                    self.reload_open(new.snapshot);
+                }
                 if old.title != new.title {
                     self.view().set_list_title((&new.title).into());
                     self.header.title = new.title;
@@ -107,25 +111,51 @@ impl App {
         if let Some((first, total)) = news.likes
             && self.open.uri == LIKES
         {
-            stale |= total != self.open.total || !same_songs(&first, &self.open.tracks[..first.len().min(self.open.tracks.len())]);
+            self.renew_likes(&first, total);
         }
-        if stale {
-            self.reload_open();
+    }
+
+    /// One request is enough to see whether Liked Songs are still the same.
+    pub(super) fn compare_likes(&mut self) {
+        let api = self.api.clone();
+        thread::spawn(move || {
+            // Errors don't matter here, the list from last time is already visible.
+            if let Ok((first, total)) = api.tracks(LIKES, 0) {
+                post(move |a| {
+                    if a.open.uri == LIKES && Arc::ptr_eq(&a.api, &api) {
+                        a.renew_likes(&first, total);
+                    }
+                });
+            }
+        });
+    }
+
+    fn renew_likes(&mut self, first: &[Track], total: usize) {
+        if self.open.loading {
+            return;
+        }
+        match renewed(&self.open.tracks, self.open.total, first, total) {
+            Some(tracks) => self.replace_open(LIKES, tracks, total),
+            None => self.reload_open(String::new()),
         }
     }
 
     /// Rereads the open list, as far as it was already loaded. Until then the old one stays.
-    fn reload_open(&mut self) {
+    /// `snapshot` is the state that Spotify named most recently for the list.
+    pub(super) fn reload_open(&mut self, snapshot: String) {
         if self.open.loading {
             return;
         }
         self.open.loading = true;
+        self.open.snapshot = snapshot;
         let (api, uri, have) = (self.api.clone(), self.open.uri.clone(), self.open.tracks.len().max(1));
+        // A list that was completely there should be so again, even if it has grown.
+        let whole = self.open.complete();
         thread::spawn(move || {
             let (mut all, mut total) = (Vec::new(), 0);
             let mut read = || -> Result<(), Error> {
-                while all.len() < have {
-                    let pages = (have - all.len()).div_ceil(crate::spotify::PAGE).min(5);
+                while all.len() < have || (whole && all.len() < total) {
+                    let pages = (have.max(if whole { total } else { 0 }) - all.len()).div_ceil(crate::spotify::PAGE).min(5);
                     let (tracks, count) = api.pages(&uri, all.len(), pages)?;
                     total = count;
                     if tracks.is_empty() {
@@ -141,20 +171,40 @@ impl App {
                     return;
                 }
                 a.open.loading = false;
-                if result.is_ok() && a.moves.is_empty() {
-                    a.replace_open(&uri, all, total);
+                match result {
+                    Ok(()) if a.moves.is_empty() => {
+                        a.open.fails = 0;
+                        a.replace_open(&uri, all, total);
+                    }
+                    Err(e @ (Error::Slow(_) | Error::Other(_))) => {
+                        // What was there last time stays visible until it works.
+                        a.open.snapshot.clear();
+                        let wait = again_in(&e, a.open.fails).max(Duration::from_secs(10));
+                        a.open.fails += 1;
+                        Timer::single_shot(wait, move || {
+                            post(move |a| {
+                                if a.open.uri == uri {
+                                    a.reload_open(a.snapshot(&uri));
+                                }
+                            });
+                        });
+                    }
+                    _ => {}
                 }
             });
         });
     }
 
     pub(super) fn replace_open(&mut self, uri: &str, tracks: Vec<Track>, total: usize) {
-        if self.open.uri != uri || (total == self.open.total && same_songs(&tracks, &self.open.tracks)) {
+        if self.open.uri != uri {
             return;
         }
-        self.open.tracks = tracks;
-        self.open.total = total;
-        self.show_songs();
+        if total != self.open.total || !same_songs(&tracks, &self.open.tracks) {
+            self.open.tracks = tracks;
+            self.open.total = total;
+            self.show_songs();
+        }
+        self.keep_open();
     }
 
     // ---- Mini player ----
@@ -497,7 +547,7 @@ impl App {
         if !self.header.editable || self.open.arranged() || !self.may_edit() {
             return;
         }
-        if crate::model::pull(&mut self.open.tracks, from, before).is_none() {
+        if pull(&mut self.open.tracks, from, before).is_none() {
             return;
         }
         self.lists.songs.pull(from, before);
@@ -518,8 +568,10 @@ impl App {
             post(move |a| {
                 a.moving = false;
                 match result {
-                    Ok(()) if a.moves.is_empty() => a.load_playlists(0),
-                    Ok(()) => a.send_move(),
+                    Ok(snapshot) => {
+                        a.changed_myself(&list, &snapshot, |s| pull(&mut s.tracks, from, before).is_some());
+                        a.send_move();
+                    }
                     Err(e) => {
                         a.moves.clear();
                         a.failed(e);

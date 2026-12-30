@@ -1,7 +1,7 @@
 //! Remembers which songs are in your own playlists. Spotify can't be asked that directly, so Neverhush reads every
 //! playlist once and after that only when it has changed.
 
-use crate::model::Collection;
+use crate::model::{Collection, Track};
 use crate::spotify::PAGE;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -74,8 +74,18 @@ impl Members {
         Progress { percent, lists: (lists_done, lists_all), pages_left: left }
     }
 
-    pub fn learn(&mut self, list: String, snapshot: String, songs: &[String]) {
-        self.0.insert(list, Entry { snapshot, songs: songs.iter().map(|s| short(s)).collect() });
+    pub fn learn(&mut self, list: String, snapshot: String, songs: &[Track]) {
+        let songs = songs.iter().filter(|t| !t.uri.is_empty()).map(|t| short(&t.uri)).collect();
+        self.0.insert(list, Entry { snapshot, songs });
+    }
+
+    /// After a change of our own that is already recorded. Without a snapshot the playlist gets read again.
+    pub fn renew(&mut self, list: &str, before: &str, after: &str) {
+        if let Some(e) = self.0.get_mut(list)
+            && e.snapshot == before
+        {
+            e.snapshot = after.into();
+        }
     }
 
     /// Record your own change right away. The old snapshot stays, so the playlist gets read again soon.
@@ -104,12 +114,27 @@ mod tests {
         Collection { uri: uri.into(), snapshot: snapshot.into(), editable, ..Default::default() }
     }
 
+    fn song(uri: &str) -> Track {
+        Track { uri: uri.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn own_changes_need_no_second_reading() {
+        let mut m = Members::default();
+        m.learn("a".into(), "1".into(), &[]);
+        m.set("a", "x", true);
+        m.renew("a", "0", "2");
+        assert_eq!(m.outdated(&[list("a", "2", true)]).len(), 1, "changed elsewhere before that");
+        m.renew("a", "1", "2");
+        assert!(m.outdated(&[list("a", "2", true)]).is_empty());
+    }
+
     #[test]
     fn only_changed_own_playlists_are_read_again() {
         let mut m = Members::default();
         let lists = [list("a", "1", true), list("b", "1", true), list("other", "1", false)];
         assert_eq!(m.outdated(&lists).len(), 2);
-        m.learn("a".into(), "1".into(), &["x".into()]);
+        m.learn("a".into(), "1".into(), &[song("x")]);
         m.learn("b".into(), "1".into(), &[]);
         assert!(m.outdated(&lists).is_empty());
         assert_eq!(m.outdated(&[list("a", "2", true)]), [("a".to_string(), "2".to_string())]);
@@ -135,7 +160,7 @@ mod tests {
     fn knows_where_a_song_is() {
         let mut m = Members::default();
         assert_eq!(m.has("a", "x"), None);
-        m.learn("a".into(), "1".into(), &["x".into()]);
+        m.learn("a".into(), "1".into(), &[song("x")]);
         assert_eq!((m.has("a", "x"), m.has("a", "y")), (Some(true), Some(false)));
         m.set("a", "y", true);
         m.set("a", "x", false);
@@ -147,7 +172,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("neverhush-members-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut m = Members::default();
-        m.learn("a".into(), "1".into(), &["x".into()]);
+        m.learn("a".into(), "1".into(), &[song("x")]);
         m.save(&dir);
         assert_eq!(Members::load(&dir).has("a", "x"), Some(true));
         m.clear(&dir);

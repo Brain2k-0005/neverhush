@@ -4,6 +4,7 @@
 use crate::audio::{self, Listener};
 use crate::config::{Look, STANDARD, Settings};
 use crate::hotkeys::Hotkeys;
+use crate::kept::{Kept, Songs, renewed};
 use crate::lang::{self, fill, tr};
 use crate::cover::{self, Kind};
 use crate::members::Members;
@@ -65,6 +66,8 @@ struct Open {
     loading: bool,
     /// Consecutive failed attempts, after that it retries at growing intervals.
     fails: u32,
+    /// The playlist's snapshot when reading began.
+    snapshot: String,
     filter: String,
     sort: Sort,
     reverse: bool,
@@ -114,6 +117,7 @@ struct Timers {
     volume: Timer,
     sleep: Timer,
     sync: Timer,
+    learn: Timer,
     intro: Timer,
 }
 
@@ -141,7 +145,10 @@ pub struct App {
     queue: Vec<Track>,
     library: Vec<Collection>,
     members: Members,
+    kept: Kept,
     learning: bool,
+    /// The playlist that is currently being read.
+    reading: String,
     /// Pages already read from the playlist that is currently in progress.
     pages_read: usize,
     /// Has Spotify sent the playlists since signing in?
@@ -225,16 +232,23 @@ fn or_directly(started: Result<(), Error>, player: Option<Remote>, uri: &str) ->
     }
 }
 
+/// Names under which the library and the start page are kept.
+const LIBRARY: &str = "library";
+const START: &str = "start";
+
 /// Everything for the shelves on the start page: heard recently, played often, saved albums and podcasts.
 type StartPage = (Vec<Collection>, Vec<Collection>, [Vec<Collection>; 2]);
 
-fn start_page(api: &Api) -> Result<StartPage, Error> {
+/// `None` stands for a shelf that Spotify didn't hand out.
+fn start_page(api: &Api) -> Result<[Option<Vec<Collection>>; 4], Error> {
     /// One missing shelf doesn't matter, but during a break all of them would be missing.
-    fn or_empty<T: Default>(shelf: Result<T, Error>) -> Result<T, Error> {
-        if let Err(Error::Slow(..=120)) = shelf { shelf } else { Ok(shelf.unwrap_or_default()) }
+    fn or_none<T>(shelf: Result<T, Error>) -> Result<Option<T>, Error> {
+        if let Err(e @ Error::Slow(..=120)) = shelf { Err(e) } else { Ok(shelf.ok()) }
     }
+    let recent = or_none(api.recent())?;
     let mut albums = Vec::<Collection>::new();
-    for t in or_empty(api.recent())?.into_iter().filter(|t| !t.album_uri.is_empty()) {
+    let known = recent.is_some();
+    for t in recent.into_iter().flatten().filter(|t| !t.album_uri.is_empty()) {
         if !albums.iter().any(|a| a.uri == t.album_uri) {
             albums.push(Collection {
                 uri: t.album_uri,
@@ -246,14 +260,11 @@ fn start_page(api: &Api) -> Result<StartPage, Error> {
             });
         }
     }
-    let top = or_empty(api.top_tracks())?.into_iter().map(|t| Collection {
-        uri: t.uri,
-        title: t.title,
-        subtitle: t.artist,
-        covers: t.covers,
-        ..Default::default()
+    let top = or_none(api.top_tracks())?.map(|top| {
+        let one = |t: Track| Collection { uri: t.uri, title: t.title, subtitle: t.artist, covers: t.covers, ..Default::default() };
+        top.into_iter().map(one).collect()
     });
-    Ok((albums, top.collect(), [or_empty(api.saved_albums())?, or_empty(api.saved_shows())?]))
+    Ok([known.then_some(albums), top, or_none(api.saved_albums())?, or_none(api.saved_shows())?])
 }
 
 /// The error and what Neverhush does about it.
@@ -291,6 +302,7 @@ impl App {
             profile_shelves: Vec::new(),
         };
         let members = Members::load(&dir);
+        let kept = Kept::new(&dir);
         let mut app = App {
             ui,
             tray,
@@ -309,7 +321,9 @@ impl App {
             queue: Vec::new(),
             library: Vec::new(),
             members,
+            kept,
             learning: false,
+            reading: String::new(),
             pages_read: 0,
             library_known: false,
             sync_stuck: None,
@@ -845,8 +859,19 @@ impl App {
             self.show_header(&c);
             self.show_count();
         }
-        if self.api.has_login() {
-            self.load_library();
+        if !self.api.has_login() {
+            return;
+        }
+        // What was kept only needs its texts redone, there is nothing new to ask Spotify for.
+        match self.kept.load(START) {
+            Some(start) if self.library_known => {
+                for c in self.library.iter_mut().filter(|c| c.songs > 0) {
+                    c.subtitle = count(c.songs);
+                }
+                self.draw_library();
+                self.show_start(start);
+            }
+            _ => self.load_library(),
         }
     }
 
@@ -1925,10 +1950,86 @@ impl App {
         if uri == QUEUE {
             self.show_queue(self.queue.clone());
         } else if self.api.has_login() {
-            self.load_more();
+            if !self.show_kept(uri) {
+                self.open.snapshot = self.snapshot(uri);
+                self.load_more();
+            }
         } else {
             self.view().set_empty_hint(tr("Connect your library first, you can do that on the home page.").into());
         }
+    }
+
+    /// The current snapshot, empty for lists that don't have one.
+    fn snapshot(&self, uri: &str) -> String {
+        self.known(uri).map(|c| c.snapshot).unwrap_or_default()
+    }
+
+    /// Shows the list from the last time and only asks Spotify if it may have changed.
+    fn show_kept(&mut self, uri: &str) -> bool {
+        let Some(songs) = self.kept.load::<Songs>(uri).filter(|s| !s.tracks.is_empty()) else { return false };
+        let up_to_date = uri.starts_with("spotify:album:") || (!songs.snapshot.is_empty() && songs.snapshot == self.snapshot(uri));
+        self.open.tracks = songs.tracks;
+        self.open.total = songs.total;
+        self.open.snapshot = songs.snapshot;
+        self.show_songs();
+        if uri == LIKES {
+            self.compare_likes();
+        } else if !up_to_date && self.reading != uri {
+            // If it is being read in the background right now, it shows up by itself afterwards.
+            self.reload_open(self.snapshot(uri));
+        }
+        true
+    }
+
+    /// Keeps the open list for next time.
+    fn keep_open(&mut self) {
+        let o = &self.open;
+        let kind = split_uri(&o.uri).map_or("", |u| u.0);
+        let unsettled = !self.moves.is_empty() || self.moving || self.changing.contains(&o.uri);
+        if !matches!(kind, "playlist" | "album" | "likes") || o.tracks.is_empty() || unsettled {
+            return;
+        }
+        let songs = Songs { snapshot: o.snapshot.clone(), total: o.total, tracks: o.tracks.clone() };
+        self.kept.save(&o.uri, &songs);
+        // Then it doesn't have to be read a second time for the check marks either.
+        let own = self.library.iter().any(|c| c.uri == o.uri && c.editable && c.snapshot == o.snapshot);
+        if own && songs.complete() {
+            self.members.learn(o.uri.clone(), songs.snapshot, &songs.tracks);
+            self.members.save(&self.dir);
+            self.show_members();
+        }
+    }
+
+    /// Carries a change of our own over to everything Neverhush has kept, so that nothing has to be read again.
+    /// `after` is the snapshot that Spotify named for it.
+    fn changed_myself(&mut self, list: &str, after: &str, edit: impl FnOnce(&mut Songs) -> bool) {
+        let before = self.snapshot(list);
+        let mut total = None;
+        self.kept.change(list, &before, after, |s| {
+            let fits = edit(s);
+            total = fits.then_some(s.total);
+            fits
+        });
+        if after.is_empty() || before.is_empty() {
+            return self.load_playlists(0);
+        }
+        self.members.renew(list, &before, after);
+        self.members.save(&self.dir);
+        if self.open.uri == list && self.open.snapshot == before {
+            self.open.snapshot = after.into();
+        }
+        if let Some(c) = self.library.iter_mut().find(|c| c.uri == list) {
+            c.snapshot = after.into();
+            if let Some(total) = total {
+                c.songs = total;
+                c.subtitle = count(total);
+            }
+        }
+        if total.is_none() {
+            // Without a kept list the new number of songs isn't known.
+            self.load_playlists(0);
+        }
+        self.draw_library();
     }
 
     fn show_header(&mut self, c: &Collection) {
@@ -2067,6 +2168,7 @@ impl App {
                 } else {
                     self.show_count();
                 }
+                self.keep_open();
                 if !complete && self.open.arranged() {
                     self.load_more();
                 }
@@ -2236,6 +2338,7 @@ impl App {
         self.library_known = false;
         self.sync_stuck = None;
         self.members.clear(&self.dir);
+        self.kept.clear();
         self.moves.clear();
         self.saved = None;
         self.lists.own.set(Vec::new());
@@ -2277,6 +2380,15 @@ impl App {
 
     fn load_library(&mut self) {
         self.view().set_home_hint(tr("Loading.").into());
+        if let Some(lists) = self.kept.load::<Vec<Collection>>(LIBRARY) {
+            self.library_known = true;
+            self.library = lists;
+            self.draw_library();
+            self.show_sync();
+        }
+        if let Some(start) = self.kept.load(START) {
+            self.show_start(start);
+        }
         self.insist(
             0,
             |api| api.my_name().map(|name| (name, api.can_edit())),
@@ -2286,19 +2398,29 @@ impl App {
             },
         );
         self.load_playlists(0);
-        self.insist(0, start_page, |a, (recent, top, saved)| {
-            let [albums, shows] = saved.clone();
-            a.saved = Some(saved);
-            a.view().set_home_hint(SharedString::default());
-            a.show_library_rows();
-            a.show_shelves(vec![
-                (tr("Keep listening"), recent),
-                (tr("Often played"), top),
-                (tr("Your albums"), albums),
-                (tr("Your podcasts"), shows),
-            ]);
+        self.insist(0, start_page, |a, [recent, top, albums, shows]| {
+            // What Spotify doesn't hand out right now stays as it was last time.
+            let old: StartPage = a.kept.load(START).unwrap_or_default();
+            let [old_albums, old_shows] = old.2;
+            let saved = [albums.unwrap_or(old_albums), shows.unwrap_or(old_shows)];
+            let start = (recent.unwrap_or(old.0), top.unwrap_or(old.1), saved);
+            a.kept.save(START, &start);
+            a.show_start(start);
         });
         self.check_like();
+    }
+
+    fn show_start(&mut self, (recent, top, saved): StartPage) {
+        let [albums, shows] = saved.clone();
+        self.saved = Some(saved);
+        self.view().set_home_hint(SharedString::default());
+        self.show_library_rows();
+        self.show_shelves(vec![
+            (tr("Keep listening"), recent),
+            (tr("Often played"), top),
+            (tr("Your albums"), albums),
+            (tr("Your podcasts"), shows),
+        ]);
     }
 
     /// Like `background`, but for things that are only fetched once at startup: if Spotify wants a break or the
@@ -2364,15 +2486,27 @@ impl App {
             self.learn_members();
             return;
         }
-        let context = self.context().to_string();
+        // Same snapshot, but a different number of songs: someone else changed something at the same time as us.
+        for new in &lists {
+            if self.library.iter().any(|old| old.uri == new.uri && old.snapshot == new.snapshot && new.songs > 0 && old.songs != new.songs) {
+                self.kept.forget(&new.uri);
+                self.members.renew(&new.uri, &new.snapshot, "");
+            }
+        }
         self.library = lists;
+        self.draw_library();
+        self.learn_members();
+    }
+
+    fn draw_library(&mut self) {
+        self.kept.save(LIBRARY, &self.library);
+        let context = self.context().to_string();
         self.lists.own.set(self.library.iter().filter(|c| c.editable).map(|c| tile(c, "")).collect());
         self.show_library_rows();
         let mut quick = vec![tile(&self.known(LIKES).unwrap(), &context)];
         quick.extend(self.library.iter().take(5).map(|c| tile(c, &context)));
         self.lists.quick.set(quick);
         self.show_members();
-        self.learn_members();
     }
 
     fn show_library_rows(&mut self) {
@@ -2538,28 +2672,32 @@ impl App {
         let on = known != Some(true);
         self.members.set(list, &uri, on);
         self.show_members();
+        let song = self.track(&uri);
         let (list, api) = (list.to_string(), self.api.clone());
         thread::spawn(move || {
             // Not read yet? Then look first, so that nothing gets added twice.
             let result = match known {
-                Some(true) => api.remove_from_playlist(&list, &uri).map(|()| true),
-                Some(false) => api.add_to_playlist(&list, &uri).map(|()| true),
+                Some(true) => api.remove_from_playlist(&list, &uri).map(Some),
+                Some(false) => api.add_to_playlist(&list, &uri).map(Some),
                 None => api.members(&list, |_| {}).and_then(|songs| {
-                    let new = !songs.contains(&uri);
-                    if new { api.add_to_playlist(&list, &uri).map(|()| true) } else { Ok(false) }
+                    let new = songs.iter().all(|t| t.uri != uri);
+                    if new { api.add_to_playlist(&list, &uri).map(Some) } else { Ok(None) }
                 }),
             };
             post(move |a| {
                 a.changing.remove(&list);
                 match result {
                     Ok(changed) => {
-                        let text = match (on, changed) {
+                        let text = match (on, changed.is_some()) {
                             (true, true) => fill("Added to “{}”", &[&name]),
                             (true, false) => fill("Already in “{}”", &[&name]),
                             _ => fill("Removed from “{}”", &[&name]),
                         };
                         a.toast(&text);
-                        a.playlist_changed(&list);
+                        if let Some(snapshot) = changed {
+                            a.changed_myself(&list, &snapshot, |s| if on { s.add(song) } else { s.remove(&uri) });
+                        }
+                        a.show_again(&list);
                     }
                     Err(e) => {
                         a.members.set(&list, &uri, !on);
@@ -2584,63 +2722,73 @@ impl App {
         if self.learning || !self.api.has_login() {
             return;
         }
-        let todo = self.members.outdated(&self.library);
+        let mut todo = self.members.outdated(&self.library);
         if todo.is_empty() {
             self.show_members();
             self.show_sync();
             return;
         }
+        // What the user is looking at comes first. If it is being loaded already, it counts as read afterwards.
+        let open = &self.open.uri;
+        todo.retain(|(list, _)| !(self.open.loading && list == open) && !self.changing.contains(list));
+        todo.sort_by_key(|(list, _)| list != open);
+        let Some((list, snapshot)) = todo.into_iter().next() else { return self.learn_in(Duration::from_secs(2)) };
         self.learning = true;
+        self.reading = list.clone();
         self.pages_read = 0;
         self.sync_stuck = None;
         self.show_sync();
         let api = self.api.clone();
         thread::spawn(move || {
-            let mut failed = None;
-            for (list, snapshot) in todo {
-                let read = |pages| {
-                    post(move |a| {
-                        a.pages_read = pages;
-                        a.show_sync();
-                    })
-                };
-                let songs = match api.members(&list, read) {
-                    Ok(songs) => songs,
-                    // Spotify doesn't hand out this playlist, don't keep asking again.
-                    Err(Error::Status(403 | 404)) => Vec::new(),
-                    Err(e) => {
-                        failed = Some(e);
-                        break;
-                    }
-                };
-                let from = api.clone();
+            let result = api.members(&list, |pages| {
                 post(move |a| {
-                    a.pages_read = 0;
-                    // During a change of our own, what was read may already be outdated, so try again later.
-                    if Arc::ptr_eq(&a.api, &from) && from.has_login() && !a.changing.contains(&list) {
-                        a.members.learn(list, snapshot, &songs);
-                        // Save right away, so that nothing has to be read twice after closing in between.
-                        a.members.save(&a.dir);
-                        a.show_members();
-                    }
+                    a.pages_read = pages;
                     a.show_sync();
-                });
-                thread::sleep(crate::spotify::CALM);
-            }
+                })
+            });
             post(move |a| {
                 a.learning = false;
+                a.reading.clear();
                 if !Arc::ptr_eq(&a.api, &api) || !api.has_login() {
                     return;
                 }
                 a.pages_read = 0;
-                let pause = failed.as_ref().map_or(Duration::from_secs(2), |e| again_in(e, 0).max(Duration::from_secs(60)));
-                a.sync_stuck = failed.as_ref().map(and_then);
-                a.show_sync();
-                if !a.members.outdated(&a.library).is_empty() {
-                    Timer::single_shot(pause, || post(App::learn_members));
+                let songs = match result {
+                    Ok(tracks) => Some(tracks),
+                    // Spotify doesn't hand out this playlist, don't keep asking again.
+                    Err(Error::Status(403 | 404)) => None,
+                    Err(e) => {
+                        a.sync_stuck = Some(and_then(&e));
+                        a.show_sync();
+                        return a.learn_in(again_in(&e, 0).max(Duration::from_secs(60)));
+                    }
+                };
+                // During a change of our own, what was read may already be outdated, so try again later.
+                if !a.changing.contains(&list) && a.moves.is_empty() && !a.moving {
+                    a.learned(list, snapshot, songs);
                 }
+                a.show_sync();
+                a.learn_in(crate::spotify::CALM);
             });
         });
+    }
+
+    fn learn_in(&self, wait: Duration) {
+        self.timers.learn.start(TimerMode::SingleShot, wait, || post(App::learn_members));
+    }
+
+    /// Saves right away, so that nothing has to be read twice after closing in between.
+    fn learned(&mut self, list: String, snapshot: String, songs: Option<Vec<Track>>) {
+        self.members.learn(list.clone(), snapshot.clone(), songs.as_deref().unwrap_or_default());
+        self.members.save(&self.dir);
+        self.show_members();
+        let Some(tracks) = songs else { return };
+        let songs = Songs { snapshot, total: tracks.len(), tracks };
+        self.kept.save(&list, &songs);
+        if self.open.uri == list && !self.open.loading {
+            self.open.snapshot = songs.snapshot;
+            self.replace_open(&list, songs.tracks, songs.total);
+        }
     }
 
     /// Creates a playlist. If the request comes from the song menu or the heart, the song goes right into it.
@@ -2676,26 +2824,36 @@ impl App {
         let (from, song) = (list.clone(), uri.clone());
         self.background(
             move |api| api.remove_from_playlist(&from, &song),
-            move |a, ()| {
+            move |a, snapshot| {
                 a.toast(tr("Removed from the playlist"));
                 a.members.set(&list, &uri, false);
-                a.show_members();
+                a.changed_myself(&list, &snapshot, |s| s.remove(&uri));
                 if a.open.uri == list {
                     let before = a.open.tracks.len();
                     a.open.tracks.retain(|t| t.uri != uri);
                     a.open.total -= (before - a.open.tracks.len()).min(a.open.total);
                     a.show_songs();
                 }
-                a.load_playlists(0);
             },
         );
     }
 
     fn playlist_changed(&mut self, uri: &str) {
         self.load_playlists(0);
+        self.show_again(uri);
+    }
+
+    fn show_again(&mut self, uri: &str) {
         if self.open.uri == uri && self.place.page == Page::Collection {
             self.load_collection(uri);
         }
+    }
+
+    /// Everything known about a song that is visible somewhere.
+    fn track(&self, uri: &str) -> Option<Track> {
+        let profile = self.profile().map(|p| p.songs.iter());
+        let all = self.open.tracks.iter().chain(&self.found.tracks).chain(&self.queue).chain(&self.recap).chain(profile.into_iter().flatten());
+        all.chain([&self.state.track]).find(|t| t.uri == uri).cloned()
     }
 
     // ---- Setup wizard ----
@@ -2992,7 +3150,7 @@ impl App {
             "nohint" => v.set_permaplay_hint(SharedString::default()),
             "inside" => {
                 for list in self.library.iter().skip(2).step_by(3) {
-                    self.members.learn(list.uri.clone(), String::new(), &[self.state.track.uri.clone()]);
+                    self.members.learn(list.uri.clone(), String::new(), std::slice::from_ref(&self.state.track));
                 }
                 self.show_members();
             }
@@ -3036,6 +3194,7 @@ impl App {
             "heart" => self.open_heart(),
             "liked" => v.set_liked(true),
             "noedit" => v.set_can_edit(false),
+            "edit" => v.set_can_edit(true),
             cmd if cmd.starts_with("hold:") => self.set_hold(cmd[5..].parse().unwrap_or(10)),
             "grey" => self.show_accent([226, 224, 236]),
             "install" => self.install_player(),
@@ -3055,6 +3214,34 @@ impl App {
             "login" => {
                 self.api = Arc::new(Api::new(&self.settings.client_id, self.dir.join("spotify.session")));
                 self.connected();
+            }
+            cmd if cmd.starts_with("visit:") => self.open(&cmd[6..]),
+            // Puts the nth song of the open list into a playlist or takes it out again.
+            cmd if cmd.starts_with("put:") => {
+                let (list, n) = cmd[4..].rsplit_once(':').unwrap_or_default();
+                let row = song(&self.open.tracks[n.parse::<usize>().unwrap_or(0)], "");
+                v.set_menu_song(row);
+                self.toggle_in_playlist(list);
+            }
+            cmd if cmd.starts_with("take:") => {
+                let uri = self.open.tracks[cmd[5..].parse::<usize>().unwrap_or(0)].uri.clone();
+                self.remove_song(&uri);
+            }
+            cmd if cmd.starts_with("pull:") => {
+                let (from, before) = cmd[5..].split_once('>').unwrap_or_default();
+                self.move_song(from.parse().unwrap_or(0), before.parse().unwrap_or(0));
+            }
+            "back" => self.back(),
+            "end" => self.load_more(),
+            cmd if cmd.starts_with("open?") => {
+                let ids = |t: &[Track]| t.iter().map(|t| t.uri.rsplit(':').next().unwrap_or("").to_string()).collect::<Vec<_>>().join(" ");
+                let t = &self.open.tracks;
+                let last = &t[t.len().saturating_sub(3)..];
+                eprintln!(
+                    "OPEN {} {}: {}/{} [{} .. {}] state {:?}, library {}, unread {}",
+                    &cmd[5..], self.open.uri, t.len(), self.open.total, ids(&t[..t.len().min(4)]), ids(last),
+                    self.open.snapshot, self.library.len(), self.members.outdated(&self.library).len()
+                );
             }
             "first" => {
                 if let Some(uri) = self.library.get(1).map(|c| c.uri.clone()) {

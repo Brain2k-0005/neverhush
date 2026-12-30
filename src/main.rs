@@ -12,6 +12,7 @@ mod folders;
 #[cfg(feature = "demo")]
 mod headless;
 mod hotkeys;
+mod kept;
 mod lang;
 mod members;
 mod model;
