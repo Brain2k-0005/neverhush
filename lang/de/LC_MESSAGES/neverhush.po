@@ -1178,3 +1178,27 @@ msgstr "Neverhush ist jetzt auf Version {}."
 
 msgid "The DJ is getting ready"
 msgstr "Der DJ macht sich bereit"
+
+msgid "New version available"
+msgstr "Neue Version verfügbar"
+
+msgid "Update installed"
+msgstr "Update installiert"
+
+msgid "What's new"
+msgstr "Was ist neu"
+
+msgid "What has changed in the last versions."
+msgstr "Was sich in den letzten Versionen geändert hat."
+
+msgid "Show"
+msgstr "Ansehen"
+
+msgid "Version {}"
+msgstr "Version {}"
+
+msgid "New"
+msgstr "Neu"
+
+msgid "Installed"
+msgstr "Installiert"

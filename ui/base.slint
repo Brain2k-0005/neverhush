@@ -73,6 +73,14 @@ export struct Shelf {
     tiles: [Tile],
 }
 
+/// What changed in a version of Neverhush.
+export struct Release {
+    version: string,
+    /// "new": not installed yet, "own": the running one
+    state: string,
+    changes: [string],
+}
+
 export struct SoundApp {
     name: string,
     label: string,
@@ -266,6 +274,9 @@ export global View {
     in property <bool> updates-itself;
     in property <string> new-version;
     in property <bool> update-ready;
+    /// Card at the top right: "update" when there is a new version, "updated" after installing it.
+    in-out property <string> popup;
+    in property <[Release]> releases;
     out property <string> update-text: root.new-version == "" ? "" : root.update-ready ? @tr("Version {} is ready. It installs when you quit Neverhush.", root.new-version) : @tr("Version {} is available.", root.new-version);
     in property <[SoundApp]> sound-apps;
 
@@ -322,6 +333,7 @@ export global Do {
     callback set-close-to-tray(bool);
     callback set-auto-update(bool);
     callback update-now();
+    callback open-changes();
     callback set-yields(string, bool);
     callback egg(string);
     callback filter(string);

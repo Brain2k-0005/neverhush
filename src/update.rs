@@ -7,6 +7,7 @@
 use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -28,11 +29,35 @@ static RESTART: AtomicBool = AtomicBool::new(false);
 static ON: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum News {
-    /// Downloaded and checked, gets installed on closing.
-    Ready(String),
-    /// Only available on the website.
-    Available(String),
+pub struct News {
+    pub version: String,
+    /// Downloaded and checked, gets installed on closing. Otherwise it is only available on the website.
+    pub ready: bool,
+    pub changes: Vec<Release>,
+}
+
+/// What changed in a version, for each language.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Release {
+    pub version: String,
+    #[serde(flatten)]
+    texts: HashMap<String, Vec<String>>,
+}
+
+impl Release {
+    pub fn texts(&self, language: &str) -> &[String] {
+        self.texts.get(language).or_else(|| self.texts.get("en")).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn is_new(&self) -> bool {
+        newer(&self.version, OWN)
+    }
+}
+
+/// Everything there is to know: what is on its way and what this version already knows about.
+pub fn releases(coming: &[Release]) -> Vec<Release> {
+    let known: Vec<Release> = serde_json::from_str(include_str!("../changelog.json")).unwrap_or_default();
+    coming.iter().filter(|r| r.is_new()).cloned().chain(known).collect()
 }
 
 /// `update.json` on the download page.
@@ -42,6 +67,8 @@ struct Offer {
     /// Of the Windows installer.
     size: u64,
     sha256: String,
+    #[serde(default)]
+    changes: Vec<Release>,
 }
 
 type Failure = Box<dyn std::error::Error>;
@@ -107,7 +134,7 @@ fn key() -> [u8; 32] {
 fn look(folder: &Path) -> Result<Option<News>, Failure> {
     let page = page();
     let latest = page.clone().unwrap_or_else(|| format!("{DOWNLOADS}/latest/download"));
-    let (offer, signature) = (fetch(&format!("{latest}/update.json"), 10_000)?, fetch(&format!("{latest}/update.sig"), 1000)?);
+    let (offer, signature) = (fetch(&format!("{latest}/update.json"), 100_000)?, fetch(&format!("{latest}/update.sig"), 1000)?);
     let new = read(&offer, &signature, &key()).ok_or("the signature doesn't match")?;
     if !newer(&new.version, OWN) {
         // The installer may still have been running at the start, now it can go.
@@ -115,7 +142,7 @@ fn look(folder: &Path) -> Result<Option<News>, Failure> {
         return Ok(None);
     }
     if !possible() || tries(folder, &new.version) >= 2 {
-        return Ok(Some(News::Available(new.version)));
+        return Ok(Some(News { version: new.version, ready: false, changes: new.changes }));
     }
     if waiting(folder).is_none_or(|(have, _)| have.version != new.version) {
         // The version is part of the address, so that it fits even if the next one appears right now.
@@ -130,7 +157,7 @@ fn look(folder: &Path) -> Result<Option<News>, Failure> {
         // Last, because an update only counts together with this file.
         crate::config::write_atomic(&folder.join("update.json"), &offer)?;
     }
-    Ok(Some(News::Ready(new.version)))
+    Ok(Some(News { version: new.version, ready: true, changes: new.changes }))
 }
 
 fn fetch(address: &str, most: u64) -> Result<Vec<u8>, Failure> {
@@ -250,6 +277,20 @@ mod tests {
         assert!(read(&text, b"", &public).is_none());
         let odd = offer("1.2.3/../x", b"setup");
         assert!(read(&odd, pair.sign(&odd).as_ref(), &public).is_none(), "signed, but not a version");
+    }
+
+    #[test]
+    fn the_changelog_is_complete() {
+        let all = releases(&[]);
+        assert_eq!(all[0].version, OWN, "this version is missing in changelog.json");
+        assert!(all.windows(2).all(|w| newer(&w[0].version, &w[1].version)), "newest first");
+        for r in &all {
+            let counts = ["en", "de", "es", "fr"].map(|l| r.texts.get(l).map_or(0, Vec::len));
+            assert!(counts[0] > 0 && counts.iter().all(|n| *n == counts[0]), "{} {counts:?}", r.version);
+        }
+        let coming: Vec<Release> = serde_json::from_str(r#"[{"version":"99.0.0","en":["x"]},{"version":"0.0.1","en":["y"]}]"#).unwrap();
+        let both = releases(&coming);
+        assert_eq!((both.len(), both[0].texts("de")), (all.len() + 1, &["x".to_string()][..]), "only what is new, English if need be");
     }
 
     #[test]

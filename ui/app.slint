@@ -1,14 +1,14 @@
 import { Intro } from "intro.slint";
 import { Palette } from "std-widgets.slint";
-import { ExplicitMark, View, Do, Theme, Motion, Page, Icon, IconButton, RoundPlay, Slider, Cover, SongRow, Equalizer, Tile, Song, Shelf, SoundApp, Output, Field, Chip, PlayCover, ModeButton, Wordmark, Glass, PersonLink, Person, Hotkey, Bar } from "base.slint";
+import { ExplicitMark, View, Do, Theme, Motion, Page, Icon, IconButton, RoundPlay, Slider, Cover, SongRow, Equalizer, Tile, Song, Shelf, SoundApp, Output, Field, Chip, PlayCover, ModeButton, Wordmark, Glass, PersonLink, Person, Hotkey, Bar, Release } from "base.slint";
 import { StartPage, CollectionPage, SearchPage, SettingsPage, ProfilePage } from "pages.slint";
 import { Wizard } from "wizard.slint";
-import { SongMenu, Sheets, LibraryMenu } from "sheets.slint";
+import { SongMenu, Sheets, LibraryMenu, UpdatePopup } from "sheets.slint";
 import { MiniPlayer } from "mini.slint";
 import { RecapPage } from "recap.slint";
 import { ListView } from "std-widgets.slint";
 
-export { View, Do, Theme, Page, Tile, Song, Shelf, SoundApp, Output, Person, Hotkey, Bar }
+export { View, Do, Theme, Page, Tile, Song, Shelf, SoundApp, Output, Person, Hotkey, Bar, Release }
 
 component NavItem inherits Rectangle {
     in property <image> icon;
@@ -956,35 +956,8 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-                    // Only on the start page, so that it doesn't bother anyone.
-                    if View.notice == "" && View.update-text != "" && View.page == Page.start : Glass {
-                        y: 0;
-                        height: 52px;
-                        width: parent.width - 14px;
-                        x: 0;
-                        border-radius: 24px;
-                        Text {
-                            x: 18px;
-                            width: parent.width - 210px;
-                            text: View.update-text;
-                            color: Theme.ink;
-                            font-size: 14px;
-                            overflow: elide;
-                        }
-                        Rectangle {
-                            x: parent.width - self.width - 10px;
-                            width: 160px;
-                            height: 34px;
-                            Chip {
-                                width: 100%;
-                                text: View.update-ready ? @tr("Restart now") : @tr("Download");
-                                active: true;
-                                clicked => { Do.update-now(); }
-                            }
-                        }
-                    }
                     pages := Rectangle {
-                        y: View.notice != "" || (View.update-text != "" && View.page == Page.start) ? 66px : 0px;
+                        y: View.notice != "" ? 66px : 0px;
                         height: parent.height - self.y;
                         if View.page == Page.start : StartPage { width: 100%; height: 100%; }
                         if View.page == Page.collection : CollectionPage { width: 100%; height: 100%; }
@@ -1105,6 +1078,7 @@ export component AppWindow inherits Window {
 
     if View.menu-open : SongMenu { }
     if View.lib-menu != "" : LibraryMenu { }
+    if View.popup != "" && View.wizard < 0 && !View.mini && !View.cinema && !View.intro-covers : UpdatePopup { room: root.width; }
     if View.sheet != "" : Sheets { }
 
     // Brief feedback above the player bar

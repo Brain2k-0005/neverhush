@@ -1,7 +1,7 @@
 // What lays itself over the pages: song menu, playlist picker and device list.
 
-import { ListView } from "std-widgets.slint";
-import { View, Do, Theme, Motion, Page, Glass, Icon, IconButton, TextButton, Cover, Field, Tile, Output, MenuRow } from "base.slint";
+import { ListView, ScrollView } from "std-widgets.slint";
+import { View, Do, Theme, Motion, Page, Glass, Icon, IconButton, TextButton, Cover, Field, Tile, Output, MenuRow, Release } from "base.slint";
 
 /// Denser than Glass, so the text underneath doesn't show through.
 component Panel inherits Glass {
@@ -406,6 +406,147 @@ component DeviceSheet inherits Panel {
     }
 }
 
+/// Says at the top right that there is a new version, or that it has just been installed.
+export component UpdatePopup inherits Panel {
+    in property <length> room;
+    private property <bool> done: View.popup == "updated";
+    private property <bool> here;
+    x: root.here ? root.room - self.width - 26px : root.room + 10px;
+    y: 80px;
+    width: 390px;
+    height: inner.preferred-height;
+    border-radius: 28px;
+    animate x { duration: Motion.time(420ms); easing: Motion.glide; }
+    init => { root.here = true; }
+    accessible-role: groupbox;
+    accessible-label: title.text;
+    inner := VerticalLayout {
+        padding: 22px;
+        spacing: 8px;
+        title := Text {
+            text: root.done ? @tr("Update installed") : @tr("New version available");
+            color: Theme.glow;
+            font-family: Theme.display;
+            font-size: 20px;
+        }
+        Text {
+            text: root.done ? @tr("Neverhush is now on version {}.", View.version) : View.update-text;
+            color: Theme.soft;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        Rectangle { height: 6px; }
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            if !root.done : TextButton {
+                text: View.update-ready ? @tr("Restart now") : @tr("Download");
+                primary: true;
+                clicked => { Do.update-now(); }
+            }
+            TextButton {
+                text: @tr("What's new");
+                primary: root.done;
+                clicked => { Do.open-changes(); }
+            }
+        }
+    }
+    IconButton {
+        x: parent.width - self.width - 12px;
+        y: 12px;
+        width: 36px;
+        height: 36px;
+        icon: @image-url("icons/close.svg");
+        label: @tr("Close");
+        clicked => { View.popup = ""; }
+    }
+}
+
+component ChangesSheet inherits Panel {
+    in property <length> room;
+    width: 560px;
+    height: min(root.room, 92px + list.preferred-height);
+    Text {
+        x: 28px;
+        y: 24px;
+        text: @tr("What's new");
+        color: Theme.glow;
+        font-family: Theme.display;
+        font-size: 24px;
+    }
+    IconButton {
+        x: parent.width - self.width - 18px;
+        y: 18px;
+        width: 40px;
+        height: 40px;
+        icon: @image-url("icons/close.svg");
+        label: @tr("Close");
+        clicked => { View.sheet = ""; }
+    }
+    scroll := ScrollView {
+        x: 28px;
+        y: 72px;
+        width: parent.width - 40px;
+        height: parent.height - self.y - 14px;
+        horizontal-scrollbar-policy: always-off;
+        content-width: self.visible-width;
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            x: 0;
+            y: 0;
+            width: scroll.visible-width - 16px;
+            spacing: 22px;
+            padding-bottom: 6px;
+            for release in View.releases : VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    Text {
+                        text: @tr("Version {}", release.version);
+                        color: Theme.ink;
+                        font-size: 16px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    if release.state != "" : Rectangle {
+                        width: mark.preferred-width + 20px;
+                        height: 24px;
+                        border-radius: 12px;
+                        background: release.state == "new" ? View.accent : Theme.faint;
+                        mark := Text {
+                            text: release.state == "new" ? @tr("New") : @tr("Installed");
+                            color: release.state == "new" ? Theme.on-accent : Theme.ink;
+                            font-size: 12px;
+                            font-weight: 600;
+                        }
+                    }
+                }
+                for change in release.changes : HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        padding-top: 7px;
+                        alignment: start;
+                        Rectangle {
+                            width: 6px;
+                            height: 6px;
+                            border-radius: 3px;
+                            background: Theme.glow;
+                        }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: change;
+                        color: Theme.soft;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}
+
 export component Sheets inherits Rectangle {
     background: View.sheet == "devices" || View.sheet == "sleep" || View.sheet == "heart" ? transparent : #00000080;
     TouchArea {
@@ -414,6 +555,10 @@ export component Sheets inherits Rectangle {
     if View.sheet == "devices" : DeviceSheet {
         x: parent.width - self.width - 26px;
         y: parent.height - self.height - 118px;
+    }
+    if View.sheet == "changes" : ChangesSheet {
+        y: (parent.height - self.height) / 2 - 30px;
+        room: min(600px, parent.height - 160px);
     }
     if View.sheet == "sleep" : SleepSheet {
         x: parent.width - self.width - 26px;

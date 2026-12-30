@@ -4,7 +4,7 @@
 use crate::audio::{self, Listener};
 use crate::config::{Look, STANDARD, Settings};
 use crate::hotkeys::Hotkeys;
-use crate::update::{self, News as Update, Updater};
+use crate::update::{self, News as Update, Release, Updater};
 use crate::kept::{Kept, Songs, renewed};
 use crate::lang::{self, fill, tr};
 use crate::cover::{self, Kind};
@@ -131,6 +131,8 @@ pub struct App {
     dir: PathBuf,
     settings: Settings,
     updater: Updater,
+    /// What the version waiting to be installed brings.
+    coming: Vec<Release>,
     remote: Remote,
     listener: Listener,
     api: Arc<Api>,
@@ -335,6 +337,7 @@ impl App {
             tray,
             dir,
             updater,
+            coming: Vec::new(),
             remote,
             listener,
             api,
@@ -487,6 +490,7 @@ impl App {
         d.on_copied(|| post(|a| a.toast(tr("Copied"))));
         d.on_set_auto_update(|on| post(move |a| a.set_auto_update(on)));
         d.on_update_now(|| post(App::update_now));
+        d.on_open_changes(|| post(|a| a.open_changes()));
         d.on_set_close_to_tray(|on| post(move |a| a.set_close_to_tray(on)));
         d.on_set_yields(|app, on| post(move |a| a.set_yields(&app, on)));
         d.on_egg(|what| post(move |a| a.egg(&what)));
@@ -1779,6 +1783,7 @@ impl App {
         v.set_auto_update(on);
         if !on {
             v.set_new_version(SharedString::default());
+            v.set_popup(SharedString::default());
         }
     }
 
@@ -1787,12 +1792,27 @@ impl App {
         if !self.settings.auto_update {
             return;
         }
-        let (version, ready) = match news {
-            Update::Ready(version) => (version, true),
-            Update::Available(version) => (version, false),
+        let v = self.view();
+        // Whoever has closed the popup doesn't get it again for the same version.
+        if v.get_new_version() != news.version.as_str() {
+            v.set_popup("update".into());
+        }
+        v.set_new_version(news.version.into());
+        v.set_update_ready(news.ready);
+        self.coming = news.changes;
+    }
+
+    fn open_changes(&self) {
+        let own = env!("CARGO_PKG_VERSION");
+        let one = |r: &Release| crate::Release {
+            version: (&r.version).into(),
+            state: if r.is_new() { "new" } else if r.version == own { "own" } else { "" }.into(),
+            changes: ModelRc::new(VecModel::from_iter(r.texts(lang::current()).iter().map(SharedString::from))),
         };
-        self.view().set_new_version(version.into());
-        self.view().set_update_ready(ready);
+        let v = self.view();
+        v.set_releases(ModelRc::new(VecModel::from_iter(update::releases(&self.coming).iter().map(one))));
+        v.set_popup(SharedString::default());
+        v.set_sheet("changes".into());
     }
 
     /// Either restarts with the new version or opens the page where it can be downloaded.
@@ -1813,7 +1833,7 @@ impl App {
             return;
         }
         if !self.settings.version.is_empty() {
-            self.toast(&fill("Neverhush is now on version {}.", &[&own]));
+            self.view().set_popup("updated".into());
         }
         self.settings.version = own.into();
         self.settings.save(&self.dir);
@@ -3423,7 +3443,12 @@ impl App {
             }
             "back" => self.back(),
             "logout" => self.disconnect(),
-            "update" => self.show_update(Update::Ready("9.9.9".into())),
+            "update" | "available" => {
+                let changes = r#"[{"version":"9.9.9","en":["A first change","A second one that is so long that it needs more than a single line in this window, no matter what"]}]"#;
+                self.show_update(Update { version: "9.9.9".into(), ready: step == "update", changes: serde_json::from_str(changes).unwrap() });
+            }
+            "updated" => v.set_popup("updated".into()),
+            "changes" => self.open_changes(),
             "restart" => self.update_now(),
             "end" => self.load_more(),
             cmd if cmd.starts_with("open?") => {

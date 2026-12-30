@@ -1009,6 +1009,7 @@ export component SettingsPage inherits ScrollView {
                 text: View.update-text != "" ? View.update-text : View.updates-itself ? @tr("Downloads new versions from GitHub in the background and installs them when you quit.") : @tr("Asks GitHub about new versions and tells you about them.");
                 HorizontalLayout {
                     spacing: 14px;
+                    alignment: end;
                     if View.new-version != "" : TextButton {
                         text: View.update-ready ? @tr("Restart now") : @tr("Download");
                         clicked => { Do.update-now(); }
@@ -1021,6 +1022,14 @@ export component SettingsPage inherits ScrollView {
                             toggled(on) => { Do.set-auto-update(on); }
                         }
                     }
+                }
+            }
+            Setting {
+                title: @tr("What's new");
+                text: @tr("What has changed in the last versions.");
+                TextButton {
+                    text: @tr("Show");
+                    clicked => { Do.open-changes(); }
                 }
             }
             Setting {

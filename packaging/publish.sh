@@ -11,6 +11,7 @@ site=https://neverhush.com
 key=${NEVERHUSH_KEY:-$HOME/.neverhush-release/update-key.pem}
 packs=(Neverhush-Setup.exe Neverhush-Mac.dmg Neverhush-Linux.deb Neverhush-Linux.tar.gz)
 if [ -n "${1:-}" ]; then
+  grep -qF "\"version\": \"$1\"" changelog.json || { echo "$1 is missing in changelog.json"; exit 1; }
   # What Neverhush asks for when it looks for updates.
   bash packaging/sign.sh "$1" "$key" downloads/Neverhush-Setup.exe downloads
   own=$(openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | xxd -p -c 32)
