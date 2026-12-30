@@ -19,6 +19,8 @@ use tungstenite::{Message, WebSocket};
 #[cfg_attr(windows, path = "soloist/windows.rs")]
 #[cfg_attr(unix, path = "soloist/unix.rs")]
 mod system;
+#[cfg(windows)]
+mod beacon;
 pub use system::{SIGNED, stop};
 use system::{EXE, Leash, URL, quiet};
 
@@ -214,7 +216,7 @@ fn supervise(dir: &Path, remote: &Remote, report: &impl Fn(Event)) {
         let started = Instant::now();
         let end = match launch(dir, &exe, &sound_args(remote), &leash) {
             Ok((mut child, port)) => {
-                let end = talk(&mut child, port, remote, report);
+                let end = talk(dir, &mut child, port, remote, report);
                 *remote.socket.lock().unwrap() = None;
                 let _ = child.kill();
                 let _ = child.wait();
@@ -319,7 +321,8 @@ fn launch(dir: &Path, exe: &Path, sound: &[String], leash: &Leash) -> std::io::R
     Ok((child, port))
 }
 
-fn talk(child: &mut Child, port: u16, remote: &Remote, report: &impl Fn(Event)) -> End {
+#[cfg_attr(unix, allow(unused_variables))]
+fn talk(dir: &Path, child: &mut Child, port: u16, remote: &Remote, report: &impl Fn(Event)) -> End {
     let deadline = Instant::now() + Duration::from_secs(30);
     let mut ws = loop {
         if let Ok(Some(status)) = child.try_wait() {
@@ -339,10 +342,17 @@ fn talk(child: &mut Child, port: u16, remote: &Remote, report: &impl Fn(Event)) 
     if remote.wishes.0.lock().unwrap().restart {
         return End::Failed(String::new());
     }
+    // Only kept, dropping it ends the announcement.
+    #[cfg(windows)]
+    let mut _beacon = None;
     loop {
         match ws.read() {
             Ok(Message::Text(text)) => {
                 if let Some(event) = serde_json::from_str(&text).ok().and_then(|v| parse(&v)) {
+                    #[cfg(windows)]
+                    if let Event::Auth { logged_in } = event {
+                        _beacon = (!logged_in).then(|| beacon::Beacon::new(child.id(), dir.join("data")));
+                    }
                     report(event);
                 }
             }
