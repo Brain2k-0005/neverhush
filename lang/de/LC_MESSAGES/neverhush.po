@@ -1256,3 +1256,75 @@ msgstr "Du folgst noch keinen Künstlern. Klick auf der Seite eines Künstlers a
 
 msgid "Open an artist and click the heart, then Spotify asks for your permission once."
 msgstr "Öffne einen Künstler und klick auf das Herz, dann fragt Spotify einmal nach deinem Einverständnis."
+
+msgid "Audiobook"
+msgstr "Hörbuch"
+
+msgid "Audiobooks"
+msgstr "Hörbücher"
+
+msgid "Your audiobooks"
+msgstr "Deine Hörbücher"
+
+msgid "Choose picture"
+msgstr "Bild auswählen"
+
+msgid "To pick a picture, install zenity or kdialog."
+msgstr "Um ein Bild auszuwählen, installiere zenity oder kdialog."
+
+msgid "This file isn't a picture that works here. JPG and PNG do."
+msgstr "Diese Datei passt hier nicht. JPG und PNG gehen."
+
+msgid "Spotify has the picture, it will show up later"
+msgstr "Spotify hat das Bild, es erscheint später"
+
+msgid "The playlist has its new picture"
+msgstr "Die Playlist hat ihr neues Bild"
+
+msgid "One moment"
+msgstr "Einen Moment"
+
+msgid "I couldn't find anything for that. Try other words."
+msgstr "Dazu habe ich nichts gefunden. Versuch es mit anderen Worten."
+
+msgid "That didn't work just now."
+msgstr "Das hat gerade nicht geklappt."
+
+msgid "Here comes “{}” by {}"
+msgstr "Hier kommt „{}“ von {}"
+
+msgid "Here comes “{}”"
+msgstr "Hier kommt „{}“"
+
+msgid "Is playing for you"
+msgstr "Legt gerade für dich auf"
+
+msgid "Picks songs for you and talks in between"
+msgstr "Sucht Songs für dich aus und redet dazwischen"
+
+msgid "Pause the DJ"
+msgstr "DJ pausieren"
+
+msgid "Start the DJ"
+msgstr "DJ starten"
+
+msgid "Chill"
+msgstr "Entspannt"
+
+msgid "Party"
+msgstr "Party"
+
+msgid "Workout"
+msgstr "Training"
+
+msgid "Focus"
+msgstr "Konzentration"
+
+msgid "What do you want to hear?"
+msgstr "Was willst du hören?"
+
+msgid "Send"
+msgstr "Senden"
+
+msgid "Neverhush looks up what you write with Spotify's search. Only the Spotify app can chat with the DJ itself."
+msgstr "Neverhush sucht das, was du schreibst, bei Spotify. Mit dem DJ selbst chatten kann nur die Spotify-App."

@@ -5,6 +5,8 @@ use super::*;
 
 /// The artists you follow, kept on disk.
 const ARTISTS: &str = "artists";
+/// Edge of the picture in the window for changing a playlist.
+const PICTURE: u16 = 88;
 
 impl App {
     /// Without the permission to see and change who you follow, the UI shows how to get it.
@@ -112,7 +114,19 @@ impl App {
         v.set_edit_name(self.known(uri).map(|c| c.title).unwrap_or_default().into());
         v.set_edit_about(SharedString::default());
         v.set_edit_ready(false);
+        v.set_edit_picture(Default::default());
         v.set_sheet("details".into());
+        self.picture = None;
+        let cover = self.known(uri).map(|c| c.covers.mid).unwrap_or_default();
+        let of = uri.to_string();
+        with_cover(&cover, Kind::Cover(PICTURE), move |image, _| {
+            with_app(move |a| {
+                // A picture picked in the meantime stays.
+                if a.view().get_edit_uri() == of.as_str() && a.picture.is_none() {
+                    a.view().set_edit_picture(image);
+                }
+            });
+        });
         let uri = uri.to_string();
         self.background(
             move |api| api.details(&uri).map(|d| (uri, d)),
@@ -129,6 +143,73 @@ impl App {
         );
     }
 
+    /// Asks for a picture file. The dialog belongs to the system and runs beside the UI, so the music display goes on.
+    pub(super) fn pick_picture(&mut self) {
+        if !self.api.can_picture() {
+            return self.view().set_sheet("login".into());
+        }
+        window::pick_picture(self.ui.window(), |file| {
+            post(move |a| match file {
+                Ok(file) => a.picked(file),
+                Err(()) => a.toast(tr("To pick a picture, install zenity or kdialog.")),
+            })
+        });
+    }
+
+    pub(super) fn picked(&mut self, file: PathBuf) {
+        let of = self.view().get_edit_uri();
+        let edge = (PICTURE as f32 * self.ui.window().scale_factor()).round() as u32;
+        thread::spawn(move || {
+            let made = crate::cover::picture(&file, edge);
+            post(move |a| {
+                if a.view().get_edit_uri() != of || a.view().get_sheet() != "details" {
+                    return;
+                }
+                match made {
+                    Some((jpeg, preview)) => {
+                        a.picture = Some(jpeg);
+                        a.view().set_edit_picture(slint::Image::from_rgba8(preview));
+                    }
+                    None => a.toast(tr("This file isn't a picture that works here. JPG and PNG do.")),
+                }
+            });
+        });
+    }
+
+    fn send_picture(&mut self, uri: String, jpeg: Vec<u8>) {
+        let before = self.known(&uri).map(|c| c.covers).unwrap_or_default();
+        self.background(
+            move |api| {
+                api.set_picture(&uri, &jpeg)?;
+                // Spotify needs a moment until the playlist has its new address for the picture.
+                for wait in [2, 4, 8] {
+                    thread::sleep(Duration::from_secs(wait));
+                    if let Ok(c) = api.collection(&uri)
+                        && c.covers != before
+                    {
+                        return Ok((uri, Some(c.covers)));
+                    }
+                }
+                Ok((uri, None))
+            },
+            |a, (uri, covers)| {
+                let Some(covers) = covers else {
+                    return a.toast(tr("Spotify has the picture, it will show up later"));
+                };
+                a.toast(tr("The playlist has its new picture"));
+                if let Some(c) = a.library.iter_mut().find(|c| c.uri == uri) {
+                    c.covers = covers.clone();
+                }
+                a.draw_library();
+                if a.open.uri == uri {
+                    let header = Collection { covers, ..a.header.clone() };
+                    a.show_header(&header);
+                    a.show_count();
+                }
+            },
+        );
+    }
+
     pub(super) fn save_details(&mut self, name: &str, about: &str, public: bool) {
         let new = Details { name: name.trim().into(), about: about.trim().into(), public };
         let uri = self.view().get_edit_uri().to_string();
@@ -136,6 +217,9 @@ impl App {
             return;
         }
         self.view().set_sheet(SharedString::default());
+        if let Some(jpeg) = self.picture.take() {
+            self.send_picture(uri.clone(), jpeg);
+        }
         let changes = new.changes(&self.details);
         if changes.is_empty() {
             return;

@@ -1256,3 +1256,75 @@ msgstr "Tu ne suis encore aucun artiste. Utilise le cœur sur la page d'un artis
 
 msgid "Open an artist and click the heart, then Spotify asks for your permission once."
 msgstr "Ouvre un artiste et clique sur le cœur, Spotify te demandera alors ton accord une fois."
+
+msgid "Audiobook"
+msgstr "Livre audio"
+
+msgid "Audiobooks"
+msgstr "Livres audio"
+
+msgid "Your audiobooks"
+msgstr "Tes livres audio"
+
+msgid "Choose picture"
+msgstr "Choisir une image"
+
+msgid "To pick a picture, install zenity or kdialog."
+msgstr "Pour choisir une image, installe zenity ou kdialog."
+
+msgid "This file isn't a picture that works here. JPG and PNG do."
+msgstr "Ce fichier ne convient pas ici. JPG et PNG fonctionnent."
+
+msgid "Spotify has the picture, it will show up later"
+msgstr "Spotify a bien l'image, elle apparaîtra plus tard"
+
+msgid "The playlist has its new picture"
+msgstr "La playlist a sa nouvelle image"
+
+msgid "One moment"
+msgstr "Un instant"
+
+msgid "I couldn't find anything for that. Try other words."
+msgstr "Je n'ai rien trouvé. Essaie avec d'autres mots."
+
+msgid "That didn't work just now."
+msgstr "Ça n'a pas marché cette fois."
+
+msgid "Here comes “{}” by {}"
+msgstr "Voici « {} » de {}"
+
+msgid "Here comes “{}”"
+msgstr "Voici « {} »"
+
+msgid "Is playing for you"
+msgstr "Mixe pour toi"
+
+msgid "Picks songs for you and talks in between"
+msgstr "Choisit des titres pour toi et parle entre deux"
+
+msgid "Pause the DJ"
+msgstr "Mettre le DJ en pause"
+
+msgid "Start the DJ"
+msgstr "Lancer le DJ"
+
+msgid "Chill"
+msgstr "Détente"
+
+msgid "Party"
+msgstr "Soirée"
+
+msgid "Workout"
+msgstr "Sport"
+
+msgid "Focus"
+msgstr "Concentration"
+
+msgid "What do you want to hear?"
+msgstr "Que veux-tu écouter ?"
+
+msgid "Send"
+msgstr "Envoyer"
+
+msgid "Neverhush looks up what you write with Spotify's search. Only the Spotify app can chat with the DJ itself."
+msgstr "Neverhush cherche dans Spotify ce que tu écris. Seule l'app Spotify peut discuter avec le DJ lui-même."

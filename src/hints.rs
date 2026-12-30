@@ -55,7 +55,7 @@ pub fn list<'a>(query: &str, own: impl Iterator<Item = &'a Collection>, found: &
     person.into_iter().for_each(|a| add(a.clone(), MOST));
     songs.iter().take(3).for_each(|s| add(s.clone(), MOST));
     artists.iter().take(1).for_each(|a| add((*a).clone(), MOST));
-    for group in [&found.albums, &found.playlists, &found.shows] {
+    for group in [&found.albums, &found.playlists, &found.shows, &found.books] {
         group.iter().find(|c| fits(c)).into_iter().for_each(|c| add(c.clone(), MOST));
     }
     songs.into_iter().skip(3).for_each(|s| add(s, MOST));
@@ -70,6 +70,7 @@ pub fn about(c: &Collection) -> String {
         Some(("artist", _)) => tr("Artist"),
         Some(("album", _)) => tr("Album"),
         Some(("show", _)) => tr("Podcast"),
+        Some(("audiobook", _)) => tr("Audiobook"),
         Some(("playlist", _)) => tr("Playlist"),
         _ => return c.subtitle.clone(),
     };

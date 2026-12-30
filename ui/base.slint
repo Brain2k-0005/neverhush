@@ -189,6 +189,12 @@ export global View {
     in property <string> edit-about;
     in-out property <bool> edit-public;
     in property <bool> edit-ready;
+    in property <image> edit-picture;
+    /// Spotify's DJ is playing or paused.
+    out property <bool> dj: root.context == "spotify:playlist:37i9dQZF1EYkqdzj48dyYq";
+    /// What was last written into the DJ's window and what came of it
+    in property <string> wish-said;
+    in property <string> wish-answer;
     in-out property <string> lib-title;
     in-out property <length> lib-x;
     in-out property <length> lib-y;
@@ -259,6 +265,7 @@ export global View {
     in property <[Song]> songs;
     in property <bool> list-playing;
     in property <bool> list-podcast;
+    in property <bool> list-book;
     in property <bool> list-editable;
     in property <bool> list-can-save;
     in property <bool> list-saved;
@@ -364,6 +371,8 @@ export global Do {
     callback open-details(string);
     callback save-details(string, string, bool);
     callback delete-playlist();
+    callback pick-picture();
+    callback wish(string);
     callback like-song(string);
     callback add-to-playlist(string);
     callback create-playlist(string);

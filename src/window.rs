@@ -2,7 +2,12 @@
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::PathBuf;
 use std::thread;
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+};
+use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_BORDER_COLOR, DWMWA_COLOR_DEFAULT, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
@@ -13,7 +18,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForSingleObject};
-use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass, ShellExecuteW};
+use windows::Win32::UI::Shell::{
+    FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH, DefSubclassProc, SetWindowSubclass, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_STYLE, GetForegroundWindow, GetSystemMetrics, GetWindowLongW, GetWindowRect, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_SHARED, LoadImageW, MA_NOACTIVATE, SM_CXICON, SM_CXSMICON,
     SPI_GETCLIENTAREAANIMATION, SW_SHOWNORMAL, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW, SetForegroundWindow,
@@ -204,6 +210,42 @@ pub fn browse(url: &str) {
     if url.starts_with("https://") {
         // SAFETY: all strings live until the call ends.
         unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(url), None, None, SW_SHOWNORMAL) };
+    }
+}
+
+/// Lets the user pick a picture. `then` only gets called if there is one.
+pub fn pick_picture(window: &slint::Window, then: impl FnOnce(Result<PathBuf, ()>) + Send + 'static) {
+    // The dialog gets its own thread, because it blocks and wants COM the way the UI thread may not have it.
+    let owner = handle(window).map(|h| h.0 as isize);
+    thread::spawn(move || {
+        // SAFETY: everything stays on this thread, and the strings live until the dialog is closed.
+        let file = unsafe {
+            if CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_err() {
+                return;
+            }
+            let file = ask_for_picture(owner.map(|h| HWND(h as _)));
+            CoUninitialize();
+            file
+        };
+        if let Ok(file) = file {
+            then(Ok(file));
+        }
+    });
+}
+
+/// Cancelling counts as an error too.
+unsafe fn ask_for_picture(owner: Option<HWND>) -> windows::core::Result<PathBuf> {
+    // SAFETY: called on a thread with COM, the path is freed after it has been copied.
+    unsafe {
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+        let kinds = [COMDLG_FILTERSPEC { pszName: w!("JPG, PNG"), pszSpec: w!("*.jpg;*.jpeg;*.png") }];
+        dialog.SetFileTypes(&kinds)?;
+        dialog.SetOptions(dialog.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)?;
+        dialog.Show(owner)?;
+        let path = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
+        let file = path.to_string().map(PathBuf::from);
+        CoTaskMemFree(Some(path.0 as _));
+        Ok(file?)
     }
 }
 

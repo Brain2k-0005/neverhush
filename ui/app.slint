@@ -656,6 +656,30 @@ component PlayerBar inherits Glass {
         spacing: 8px;
         if View.connected : VerticalLayout {
             alignment: center;
+            dj := Rectangle {
+                width: 36px;
+                height: 36px;
+                border-radius: 12px;
+                border-width: View.dj || View.sheet == "dj" ? 2px : 0px;
+                border-color: Theme.glow;
+                accessible-role: button;
+                accessible-label: "DJ";
+                accessible-action-default => { View.sheet = "dj"; }
+                Image {
+                    property <length> edge: disc.pressed ? 26px : disc.has-hover ? 32px : 28px;
+                    width: self.edge;
+                    height: self.edge;
+                    source: @image-url("icons/dj.svg");
+                    animate edge { duration: Motion.time(120ms); easing: ease-out; }
+                }
+                disc := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { View.sheet = "dj"; }
+                }
+            }
+        }
+        if View.connected : VerticalLayout {
+            alignment: center;
             IconButton {
                 icon: @image-url("icons/devices.svg");
                 active: View.away != "" || View.sheet == "devices";

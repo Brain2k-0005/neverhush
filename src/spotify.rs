@@ -6,7 +6,7 @@ use crate::app::count;
 use crate::lang::{self, fill, tr};
 use crate::model::{Collection, Covers, Device, Person, Track, split_uri, fold};
 use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -24,7 +24,7 @@ const TOKEN: &str = "https://accounts.spotify.com/api/token";
 const SCOPES: &str = "playlist-read-private playlist-read-collaborative user-library-read user-library-modify \
                       playlist-modify-public playlist-modify-private user-read-playback-position \
                       user-read-recently-played user-top-read user-read-playback-state user-modify-playback-state \
-                      user-follow-read user-follow-modify";
+                      user-follow-read user-follow-modify ugc-image-upload";
 pub const REDIRECT: &str = "http://127.0.0.1:8000/callback";
 pub const PAGE: usize = 50;
 
@@ -106,6 +106,9 @@ pub struct Api {
     /// May this sign-in change playlists? Sign-ins from older versions may not.
     can_edit: AtomicBool,
     can_follow: AtomicBool,
+    can_picture: AtomicBool,
+    /// Audiobooks only exist in a few countries. Where the search refuses them, it isn't asked for them again.
+    no_books: AtomicBool,
     me: Mutex<String>,
     /// Until when Spotify wants no requests, in seconds since 1970, for each kind of request. Everything under "".
     /// Personal apps only get a certain number of requests per kind, and a break can last for many hours.
@@ -117,6 +120,7 @@ pub struct Found {
     pub tracks: Vec<Track>,
     pub episodes: Vec<Track>,
     pub shows: Vec<Collection>,
+    pub books: Vec<Collection>,
     pub albums: Vec<Collection>,
     pub artists: Vec<Collection>,
     pub playlists: Vec<Collection>,
@@ -175,13 +179,14 @@ impl Api {
             let mut api = Self::with(client_id, file, agent);
             (api.base, api.token) = (base, Mutex::new(Some(token)));
             api.can_follow = AtomicBool::new(std::env::var_os("NEVERHUSH_OLD_LOGIN").is_none());
+            api.can_picture = AtomicBool::new(std::env::var_os("NEVERHUSH_OLD_LOGIN").is_none());
             return api;
         }
         Self::with(client_id, file, agent)
     }
 
     fn with(client_id: &str, file: PathBuf, agent: ureq::Agent) -> Self {
-        Self { base: API.into(), client_id: client_id.into(), file, agent, token: Mutex::new(None), can_edit: AtomicBool::new(false), can_follow: AtomicBool::new(false), me: Mutex::default(), breaks: Mutex::default() }.remembering()
+        Self { base: API.into(), client_id: client_id.into(), file, agent, token: Mutex::new(None), can_edit: AtomicBool::new(false), can_follow: AtomicBool::new(false), can_picture: AtomicBool::new(false), no_books: AtomicBool::new(false), me: Mutex::default(), breaks: Mutex::default() }.remembering()
     }
 
     /// Breaks and the account's ID survive a restart, otherwise every start would ask in vain again.
@@ -214,6 +219,11 @@ impl Api {
     /// Logins from before version 0.2.6 don't have this permission yet.
     pub fn can_follow(&self) -> bool {
         self.can_follow.load(Ordering::Relaxed)
+    }
+
+    /// May Neverhush give playlists a picture of their own?
+    pub fn can_picture(&self) -> bool {
+        self.can_picture.load(Ordering::Relaxed)
     }
 
     pub fn can_edit(&self) -> bool {
@@ -270,6 +280,7 @@ impl Api {
         let v: Value = r.body_mut().read_json().map_err(other)?;
         self.can_edit.store(text(&v["scope"]).contains("playlist-modify-private"), Ordering::Relaxed);
         self.can_follow.store(text(&v["scope"]).contains("user-follow-modify"), Ordering::Relaxed);
+        self.can_picture.store(text(&v["scope"]).contains("ugc-image-upload"), Ordering::Relaxed);
         let access = v["access_token"].as_str().ok_or(Error::LoggedOut)?.to_string();
         if let Some(refresh) = v["refresh_token"].as_str() {
             config::save_secret(&self.file, refresh).map_err(other)?;
@@ -310,6 +321,7 @@ impl Api {
         }
     }
 
+    /// A body that is only text is a picture, those are sent as Base64.
     fn call(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value> {
         let kind = kind(method, path);
         for attempt in 0..3 {
@@ -332,6 +344,7 @@ impl Api {
                     };
                     let request = request.header("Authorization", &auth);
                     match &body {
+                        Some(Value::String(picture)) => request.header("Content-Type", "image/jpeg").send(picture),
                         Some(b) => request.send_json(b),
                         None => request.send_empty(),
                     }
@@ -469,6 +482,7 @@ impl Api {
             Some(("playlist", id)) => format!("/playlists/{id}/items?limit={PAGE}&offset={offset}"),
             Some(("album", id)) => format!("/albums/{id}/tracks?limit={PAGE}&offset={offset}"),
             Some(("show", id)) => format!("/shows/{id}/episodes?limit={PAGE}&offset={offset}"),
+            Some(("audiobook", id)) => format!("/audiobooks/{id}/chapters?limit={PAGE}&offset={offset}"),
             _ => return Err(Error::Status(404)),
         };
         let v = self.get(&path)?;
@@ -489,6 +503,11 @@ impl Api {
                 t.artist = text(&show["name"]);
             }
         }
+        if let Some(("audiobook", id)) = split_uri(uri)
+            && let Ok(book) = self.get(&format!("/audiobooks/{id}"))
+        {
+            found.iter_mut().for_each(|t| of_book(t, &book));
+        }
         Ok((found, v["total"].as_u64().unwrap_or(0) as usize))
     }
 
@@ -498,6 +517,7 @@ impl Api {
             Some(("album", id)) => Ok(album(&self.get(&format!("/albums/{id}"))?)),
             Some(("show", id)) => Ok(show(&self.get(&format!("/shows/{id}"))?)),
             Some(("artist", id)) => Ok(artist(&self.get(&format!("/artists/{id}"))?)),
+            Some(("audiobook", id)) => Ok(audiobook(&self.get(&format!("/audiobooks/{id}"))?)),
             _ => Err(Error::Status(404)),
         }
     }
@@ -508,6 +528,30 @@ impl Api {
 
     pub fn saved_shows(&self) -> Result<Vec<Collection>> {
         self.all("/me/shows", |i| show(&i["show"]))
+    }
+
+    pub fn saved_books(&self) -> Result<Vec<Collection>> {
+        self.all("/me/audiobooks", audiobook)
+    }
+
+    /// Where an audiobook continues: the chapters from the first unfinished one, and how far that one got.
+    pub fn rest_of_book(&self, uri: &str) -> Result<(Vec<String>, u64)> {
+        let Some(("audiobook", id)) = split_uri(uri) else { return Err(Error::Status(404)) };
+        let (mut all, mut offset) = (Vec::new(), 0);
+        loop {
+            let v = self.get(&format!("/audiobooks/{id}/chapters?limit={PAGE}&offset={offset}"))?;
+            all.extend(list(&v["items"]).iter().filter(|c| !c.is_null()).cloned());
+            offset += PAGE;
+            // One page after the first unfinished chapter is enough to go on with.
+            if list(&v["items"]).is_empty() || v["next"].is_null() || unfinished(&all) + PAGE < all.len() {
+                break;
+            }
+        }
+        let from = unfinished(&all);
+        let at = all.get(from).and_then(|c| c["resume_point"]["resume_position_ms"].as_u64()).unwrap_or(0);
+        // A book that was heard to the end starts over.
+        let (from, at) = if from < all.len() { (from, at) } else { (0, 0) };
+        Ok((all[from..].iter().map(|c| text(&c["uri"])).take(100).collect(), at))
     }
 
     /// The artists you follow. Unlike everywhere else, the next page starts after the last artist, not at a number.
@@ -536,6 +580,12 @@ impl Api {
         self.call("PUT", &format!("/playlists/{id}"), Some(changes.into())).map(drop)
     }
 
+    /// Gives a playlist its own picture, a JPEG of at most `cover::UPLOAD` bytes.
+    pub fn set_picture(&self, uri: &str, jpeg: &[u8]) -> Result<()> {
+        let Some(("playlist", id)) = split_uri(uri) else { return Err(Error::Status(404)) };
+        self.call("PUT", &format!("/playlists/{id}/images"), Some(STANDARD.encode(jpeg).into())).map(drop)
+    }
+
     pub fn top_tracks(&self) -> Result<Vec<Track>> {
         Ok(list(&self.get("/me/top/tracks?limit=20&time_range=short_term")?["items"]).iter().map(track).collect())
     }
@@ -553,7 +603,21 @@ impl Api {
     }
 
     pub fn search(&self, query: &str) -> Result<Found> {
-        let v = self.get(&format!("/search?q={}&type=track,album,artist,playlist,show,episode&limit=10", encode(query)))?;
+        let ask = |books: &str| {
+            self.get(&format!("/search?q={}&type=track,album,artist,playlist,show,episode{books}&limit=10", encode(query)))
+        };
+        let v = if self.no_books.load(Ordering::Relaxed) {
+            ask("")?
+        } else {
+            match ask(",audiobook") {
+                Err(Error::Status(400 | 403 | 404)) => {
+                    let v = ask("")?;
+                    self.no_books.store(true, Ordering::Relaxed);
+                    v
+                }
+                other => other?,
+            }
+        };
         let all = |key: &str, f: fn(&Value) -> Collection| {
             list(&v[key]["items"]).iter().filter(|i| !i.is_null()).map(f).collect()
         };
@@ -561,6 +625,7 @@ impl Api {
             tracks: list(&v["tracks"]["items"]).iter().map(track).collect(),
             episodes: list(&v["episodes"]["items"]).iter().filter(|i| !i.is_null()).map(track).collect(),
             shows: all("shows", show),
+            books: all("audiobooks", audiobook),
             albums: all("albums", album),
             artists: all("artists", artist),
             playlists: all("playlists", |p| playlist(p, "")),
@@ -691,6 +756,11 @@ impl Api {
 
     pub fn play_list(&self, device: &str, uris: &[String]) -> Result<()> {
         self.play(device, json!({ "uris": uris }))
+    }
+
+    /// Starts in the middle of the first one.
+    pub fn play_list_at(&self, device: &str, uris: &[String], ms: u64) -> Result<()> {
+        self.play(device, json!({ "uris": uris, "position_ms": ms }))
     }
 
     fn play(&self, device: &str, body: Value) -> Result<()> {
@@ -840,8 +910,10 @@ fn release(a: &Value) -> Collection {
 }
 
 fn track(t: &Value) -> Track {
-    if t["type"] == "episode" {
-        return episode(t);
+    match t["type"].as_str() {
+        Some("episode") => return episode(t),
+        Some("chapter") => return chapter(t),
+        _ => {}
     }
     Track {
         uri: text(&t["uri"]),
@@ -858,25 +930,54 @@ fn track(t: &Value) -> Track {
 
 /// A podcast episode. The album column shows when it's from and how far you got.
 fn episode(e: &Value) -> Track {
-    let total = e["duration_ms"].as_u64().unwrap_or(0);
-    let heard = e["resume_point"]["resume_position_ms"].as_u64().unwrap_or(0);
-    let mut about = date(&text(&e["release_date"]), lang::current());
-    if e["resume_point"]["fully_played"] == true {
-        about += &format!(", {}", tr("played"));
-    } else if heard > 0 {
-        about += &format!(", {}", fill("{} min left", &[&(total.saturating_sub(heard) / 60_000).max(1)]));
-    }
+    let about = [Some(date(&text(&e["release_date"]), lang::current())), progress(e)];
     Track {
         uri: text(&e["uri"]),
         title: text(&e["name"]),
         artist: text(&e["show"]["name"]),
-        album: about,
+        album: about.into_iter().flatten().collect::<Vec<_>>().join(", "),
         album_uri: text(&e["show"]["uri"]),
-        duration_ms: total,
+        duration_ms: e["duration_ms"].as_u64().unwrap_or(0),
         covers: covers(&e["images"]),
         explicit: e["explicit"] == true,
         ..Default::default()
     }
+}
+
+/// How far you got in an episode or a chapter.
+fn progress(e: &Value) -> Option<String> {
+    let total = e["duration_ms"].as_u64().unwrap_or(0);
+    let heard = e["resume_point"]["resume_position_ms"].as_u64().unwrap_or(0);
+    if e["resume_point"]["fully_played"] == true {
+        Some(tr("played").into())
+    } else {
+        (heard > 0).then(|| fill("{} min left", &[&(total.saturating_sub(heard) / 60_000).max(1)]))
+    }
+}
+
+/// A chapter doesn't say which book it is from, see `of_book`.
+fn chapter(c: &Value) -> Track {
+    Track {
+        uri: text(&c["uri"]),
+        title: text(&c["name"]),
+        album: progress(c).unwrap_or_default(),
+        duration_ms: c["duration_ms"].as_u64().unwrap_or(0),
+        covers: covers(&c["images"]),
+        explicit: c["explicit"] == true,
+        ..Default::default()
+    }
+}
+
+fn of_book(t: &mut Track, book: &Value) {
+    t.artist = text(&book["name"]);
+    if t.covers.mid.is_empty() {
+        t.covers = covers(&book["images"]);
+    }
+}
+
+/// Position of the first chapter that hasn't been heard to the end.
+fn unfinished(chapters: &[Value]) -> usize {
+    chapters.iter().position(|c| c["resume_point"]["fully_played"] != true).unwrap_or(chapters.len())
 }
 
 /// `2026-12-29` the way you write it in the language. Some podcasts only give the year or month.
@@ -906,6 +1007,18 @@ fn show(s: &Value) -> Collection {
         title: text(&s["name"]),
         subtitle: s["publisher"].as_str().unwrap_or(tr("Podcast")).into(),
         covers: covers(&s["images"]),
+        ..Default::default()
+    }
+}
+
+/// The address is built from the ID, because Spotify sometimes hands out audiobooks with the address of a podcast.
+fn audiobook(b: &Value) -> Collection {
+    let authors: Vec<String> = list(&b["authors"]).iter().map(|a| text(&a["name"])).filter(|a| !a.is_empty()).collect();
+    Collection {
+        uri: format!("spotify:audiobook:{}", text(&b["id"])),
+        title: text(&b["name"]),
+        subtitle: if authors.is_empty() { tr("Audiobook").into() } else { authors.join(", ") },
+        covers: covers(&b["images"]),
         ..Default::default()
     }
 }
@@ -979,6 +1092,21 @@ mod tests {
         assert_eq!(t.album, "2026-12-29, 50 min left");
         assert_eq!(date("2026-12-29", "fr"), "29/12/2026");
         assert_eq!(date("2026", "de"), "2026");
+    }
+
+    #[test]
+    fn audiobooks_continue_at_the_first_unfinished_chapter() {
+        let c = |done: bool, at: u64| json!({
+            "type": "chapter", "uri": format!("spotify:episode:{at}"), "name": "Chapter", "duration_ms": 1_200_000,
+            "resume_point": { "fully_played": done, "resume_position_ms": at },
+        });
+        let all = [c(true, 0), c(false, 600_000), c(false, 0)];
+        assert_eq!((unfinished(&all), unfinished(&all[..1]), unfinished(&[])), (1, 1, 0));
+        let mut t = track(&all[1]);
+        of_book(&mut t, &json!({ "name": "Book", "images": [{ "url": "x" }] }));
+        assert_eq!((t.artist.as_str(), t.album.as_str(), t.covers.mid.as_str()), ("Book", "10 min left", "x"));
+        let b = audiobook(&json!({ "id": "1", "uri": "spotify:show:1", "name": "Book", "authors": [{ "name": "A" }, { "name": "B" }] }));
+        assert_eq!((b.uri.as_str(), b.subtitle.as_str()), ("spotify:audiobook:1", "A, B"));
     }
 
     #[test]

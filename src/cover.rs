@@ -138,6 +138,33 @@ fn render(img: &RgbImage, kind: Kind, scale: f32) -> (Pixels, Option<[u8; 3]>) {
     (rounded(&scaled, kind.radius() * size as f32), None)
 }
 
+/// So large may a playlist's own picture be. Spotify allows 256 KB, Base64 makes four bytes out of three.
+pub const UPLOAD: usize = 180_000;
+
+/// Turns a picture file into a square JPEG for a playlist, plus a preview with this edge length in pixels.
+pub fn picture(file: &std::path::Path, preview: u32) -> Option<(Vec<u8>, Pixels)> {
+    use image::{DynamicImage, ImageDecoder, ImageReader};
+    let mut decoder = ImageReader::open(file).ok()?.with_guessed_format().ok()?.into_decoder().ok()?;
+    // Phones store photos lying on their side and only note how to turn them.
+    let turn = decoder.orientation().ok()?;
+    let mut image = DynamicImage::from_decoder(decoder).ok()?;
+    image.apply_orientation(turn);
+    // Transparent parts would turn black otherwise.
+    let mut flat = image::RgbaImage::from_pixel(image.width(), image.height(), image::Rgba([255; 4]));
+    imageops::overlay(&mut flat, &image.into_rgba8(), 0, 0);
+    let square = square(DynamicImage::ImageRgba8(flat).into_rgb8());
+    // Very grainy pictures only fit when they are also smaller.
+    let jpeg = [(640, 90), (640, 75), (640, 55), (400, 60), (300, 45)].into_iter().find_map(|(most, quality)| {
+        let edge = square.width().min(most);
+        let small = imageops::resize(&square, edge, edge, FilterType::Lanczos3);
+        let mut out = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality).encode_image(&small).ok()?;
+        (out.len() <= UPLOAD).then_some(out)
+    })?;
+    let shown = imageops::resize(&square, preview, preview, FilterType::Lanczos3);
+    Some((jpeg, rounded(&shown, 0.15 * preview as f32)))
+}
+
 /// Burns round, anti-aliased corners straight into the alpha (premultiplying is not needed).
 fn rounded(img: &RgbImage, radius: f32) -> Pixels {
     let (w, h) = img.dimensions();
@@ -320,6 +347,28 @@ mod tests {
         let (px, _) = render(&RgbImage::from_pixel(300, 300, Rgb([60, 5, 8])), Kind::Backdrop, 1.0);
         let p = px.as_slice()[0];
         assert!(p.r > 80 && p.r > p.g + 40, "{p:?}");
+    }
+
+    #[test]
+    fn own_pictures_become_small_square_jpegs() {
+        let file = std::env::temp_dir().join(format!("neverhush-picture-{}.png", std::process::id()));
+        // Noise compresses worst.
+        let mut seed = 1u32;
+        let noisy = RgbImage::from_fn(1200, 900, |_, _| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            image::Rgb([(seed >> 8) as u8, (seed >> 16) as u8, (seed >> 24) as u8])
+        });
+        noisy.save(&file).unwrap();
+        let made = picture(&file, 88);
+        std::fs::write(&file, "not a picture").unwrap();
+        let broken = picture(&file, 88);
+        let _ = std::fs::remove_file(&file);
+        let (jpeg, preview) = made.expect("even noise has to fit");
+        assert!(jpeg.len() <= UPLOAD);
+        let back = image::load_from_memory(&jpeg).unwrap();
+        assert!(back.width() == back.height() && back.width() >= 300);
+        assert_eq!(preview.width(), 88);
+        assert!(broken.is_none());
     }
 
     #[test]

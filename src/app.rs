@@ -29,6 +29,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 mod extras;
+mod dj;
 mod library;
 pub use extras::finish;
 use extras::Sleep;
@@ -185,6 +186,8 @@ pub struct App {
     followed_asked: bool,
     /// What Spotify said about the playlist whose details are being changed.
     details: Details,
+    /// The picture that was picked for it, as a finished JPEG.
+    picture: Option<Vec<u8>>,
     library_filter: String,
     /// Recently opened profiles, the newest at the end. This way paging back doesn't reload anything.
     profiles: Vec<Profile>,
@@ -264,11 +267,16 @@ const START: &str = "start";
 /// Whose lists these are.
 const OWNER: &str = "owner";
 
-/// Everything for the shelves on the start page: heard recently, played often, saved albums and podcasts.
+fn is_book(c: &Collection) -> bool {
+    c.uri.starts_with("spotify:audiobook:")
+}
+
+/// Everything for the shelves on the start page: heard recently, played often, saved albums and podcasts. The podcasts
+/// also contain the audiobooks.
 type StartPage = (Vec<Collection>, Vec<Collection>, [Vec<Collection>; 2]);
 
 /// `None` stands for a shelf that Spotify didn't hand out.
-fn start_page(api: &Api) -> Result<[Option<Vec<Collection>>; 4], Error> {
+fn start_page(api: &Api) -> Result<[Option<Vec<Collection>>; 5], Error> {
     /// One missing shelf doesn't matter, but during a break all of them would be missing.
     fn or_none<T>(shelf: Result<T, Error>) -> Result<Option<T>, Error> {
         if let Err(e @ Error::Slow(..=120)) = shelf { Err(e) } else { Ok(shelf.ok()) }
@@ -292,7 +300,7 @@ fn start_page(api: &Api) -> Result<[Option<Vec<Collection>>; 4], Error> {
         let one = |t: Track| Collection { uri: t.uri, title: t.title, subtitle: t.artist, covers: t.covers, ..Default::default() };
         top.into_iter().map(one).collect()
     });
-    Ok([known.then_some(albums), top, or_none(api.saved_albums())?, or_none(api.saved_shows())?])
+    Ok([known.then_some(albums), top, or_none(api.saved_albums())?, or_none(api.saved_shows())?, or_none(api.saved_books())?])
 }
 
 /// Where it says that Spotify wants a break.
@@ -386,6 +394,7 @@ impl App {
             followed: None,
             followed_asked: false,
             details: Details::default(),
+            picture: None,
             library_filter: String::new(),
             header: Collection::default(),
             source: Default::default(),
@@ -541,6 +550,8 @@ impl App {
         d.on_open_details(|uri| post(move |a| a.open_details(&uri)));
         d.on_save_details(|name, about, public| post(move |a| a.save_details(&name, &about, public)));
         d.on_delete_playlist(|| post(App::delete_playlist));
+        d.on_pick_picture(|| post(|a| a.pick_picture()));
+        d.on_wish(|text| post(move |a| a.wish(&text)));
         d.on_like_song(|uri| post(move |a| a.like_song(&uri)));
         d.on_add_to_playlist(|list| post(move |a| a.toggle_in_playlist(&list)));
         d.on_create_playlist(|name| post(move |a| a.create_playlist(&name)));
@@ -1426,6 +1437,21 @@ impl App {
                     move |a, tracks| a.play_tracks(from, tracks),
                 );
             }
+            Some(("audiobook", _)) => {
+                let (target, remote) = (self.target(), self.at_home());
+                self.background(
+                    move |api| {
+                        let (chapters, at) = api.rest_of_book(&uri)?;
+                        let first = chapters.first().ok_or(Error::Status(404))?;
+                        or_directly(api.play_list_at(&target, &chapters, at), remote, first)?;
+                        Ok((uri, chapters))
+                    },
+                    |a, source| {
+                        a.source = source;
+                        a.show_context();
+                    },
+                );
+            }
             Some(("artist", _)) => {
                 let (target, remote) = (self.target(), self.at_home());
                 self.background(move |api| or_directly(api.play_in(&target, &uri, None), remote, &uri), |_, _| {});
@@ -1470,6 +1496,7 @@ impl App {
             _ if self.open.arranged() => None,
             LIKES => self.settings.likes_context.clone(),
             RECENT | EPISODES => None,
+            book if book.starts_with("spotify:audiobook:") => None,
             other => Some(other.to_string()),
         };
         let rest = self.open.order().into_iter().map(|i| &self.open.tracks[i].uri);
@@ -2091,7 +2118,8 @@ impl App {
         v.set_list_reverse(false);
         let kind = split_uri(uri).map_or("", |u| u.0);
         v.set_list_podcast(matches!(kind, "show" | "episodes"));
-        v.set_list_can_save(matches!(kind, "album" | "show") && self.api.has_login());
+        v.set_list_book(kind == "audiobook");
+        v.set_list_can_save(matches!(kind, "album" | "show" | "audiobook") && self.api.has_login());
         v.set_list_saved(false);
         v.set_list_editable(false);
         v.set_list_mine(false);
@@ -2249,7 +2277,7 @@ impl App {
     fn show_count(&self) {
         let o = &self.open;
         if !o.arranged() {
-            let own = split_uri(&o.uri).is_some_and(|u| matches!(u.0, "show" | "episodes") || (u.0 == "album" && self.header.by.is_none()));
+            let own = split_uri(&o.uri).is_some_and(|u| matches!(u.0, "show" | "episodes" | "audiobook") || (u.0 == "album" && self.header.by.is_none()));
             self.view().set_list_subtitle(if own { (&self.header.subtitle).into() } else { count(o.total).into() });
             return;
         }
@@ -2491,6 +2519,7 @@ impl App {
             (3, tr("Albums"), &self.found.albums),
             (4, tr("Playlists"), &self.found.playlists),
             (5, tr("Podcasts"), &self.found.shows),
+            (5, tr("Audiobooks"), &self.found.books),
         ];
         let groups = groups.into_iter().filter(|g| kind == 0 || kind == g.0).map(|g| (g.1, g.2.clone())).collect();
         self.show_found_shelves(groups);
@@ -2733,11 +2762,14 @@ impl App {
             },
         );
         self.load_playlists(0);
-        self.insist(0, start_page, |a, [recent, top, albums, shows]| {
+        self.insist(0, start_page, |a, [recent, top, albums, shows, books]| {
             // What Spotify doesn't hand out right now stays as it was last time.
             let old: StartPage = a.kept.load(START).unwrap_or_default();
             let [old_albums, old_shows] = old.2;
-            let saved = [albums.unwrap_or(old_albums), shows.unwrap_or(old_shows)];
+            let (old_books, old_shows) = old_shows.into_iter().partition(is_book);
+            let mut shows = shows.unwrap_or(old_shows);
+            shows.extend(books.unwrap_or(old_books));
+            let saved = [albums.unwrap_or(old_albums), shows];
             let start = (recent.unwrap_or(old.0), top.unwrap_or(old.1), saved);
             a.kept.save(START, &start);
             a.show_start(start);
@@ -2747,6 +2779,7 @@ impl App {
 
     fn show_start(&mut self, (recent, top, saved): StartPage) {
         let [albums, shows] = saved.clone();
+        let (books, shows) = shows.into_iter().partition(is_book);
         self.saved = Some(saved);
         self.view().set_home_hint(SharedString::default());
         self.show_library_rows();
@@ -2755,6 +2788,7 @@ impl App {
             (tr("Often played"), top),
             (tr("Your albums"), albums),
             (tr("Your podcasts"), shows),
+            (tr("Your audiobooks"), books),
         ]);
     }
 
@@ -2871,7 +2905,9 @@ impl App {
             self.mark_library(&context);
         } else {
             let shown = items.iter().filter(|c| fold(&c.title).contains(&self.library_filter));
-            self.lists.library.set(shown.map(|c| tile(c, &context)).collect());
+            // Audiobooks sit among the podcasts and say so.
+            let row = |c: &Collection| if is_book(c) { Tile { subtitle: hints::about(c).into(), ..tile(c, &context) } } else { tile(c, &context) };
+            self.lists.library.set(shown.map(row).collect());
         }
         let hint = if items.is_empty() { none } else { tr("Nothing here has that name.") };
         self.view().set_library_hint(hint.into());
@@ -2991,7 +3027,7 @@ impl App {
                 if playlist {
                     a.playlist_saved(item, on);
                 } else if let Some([albums, shows]) = &mut a.saved {
-                    let list = if item.uri.starts_with("spotify:show:") { shows } else { albums };
+                    let list = if item.uri.starts_with("spotify:show:") || is_book(&item) { shows } else { albums };
                     list.retain(|c| c.uri != item.uri);
                     if on {
                         list.insert(0, item);
@@ -3576,6 +3612,8 @@ impl App {
                 self.search(&cmd[5..]);
             }
             cmd if cmd.starts_with("lib:") => self.ui.global::<Do>().invoke_show_library(cmd[4..].parse().unwrap_or(0)),
+            cmd if cmd.starts_with("picture:") => self.picked(cmd[8..].into()),
+            "dialog" => self.pick_picture(),
             cmd if cmd.starts_with("details:") => self.open_details(&cmd[8..]),
             cmd if cmd.starts_with("kind:") => self.show_kind(cmd[5..].parse().unwrap_or(0)),
             "login" => {

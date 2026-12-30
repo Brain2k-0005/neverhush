@@ -224,15 +224,63 @@ component DetailsSheet inherits Panel {
                 clicked => { View.sheet = ""; }
             }
         }
-        name := Field {
-            placeholder: @tr("Playlist name");
-            read-only: !View.edit-ready;
-            accepted => { Do.save-details(name.text, about.text, shown.on); }
-        }
-        about := Field {
-            placeholder: @tr("Description");
-            read-only: !View.edit-ready;
-            accepted => { Do.save-details(name.text, about.text, shown.on); }
+        HorizontalLayout {
+            spacing: 14px;
+            VerticalLayout {
+                alignment: center;
+                picture := Rectangle {
+                    width: 88px;
+                    height: 88px;
+                    accessible-role: button;
+                    accessible-label: @tr("Choose picture");
+                    accessible-action-default => { Do.pick-picture(); }
+                    Cover {
+                        size: 88px;
+                        source: View.edit-picture;
+                    }
+                    Rectangle {
+                        border-radius: 13px;
+                        background: #000000a0;
+                        opacity: over.has-hover ? 1 : 0;
+                        animate opacity { duration: Theme.quick; }
+                    }
+                    // Always there, otherwise nobody would guess that the picture can be changed.
+                    Rectangle {
+                        x: over.has-hover ? (parent.width - self.width) / 2 : parent.width - self.width - 5px;
+                        y: over.has-hover ? (parent.height - self.height) / 2 : parent.height - self.height - 5px;
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 14px;
+                        background: #000000b0;
+                        animate x, y { duration: Theme.quick; }
+                        Icon {
+                            source: @image-url("icons/pen.svg");
+                            size: 14px;
+                            tint: Theme.ink;
+                        }
+                    }
+                    over := TouchArea {
+                        enabled: View.edit-ready;
+                        mouse-cursor: pointer;
+                        clicked => { Do.pick-picture(); }
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 12px;
+                name := Field {
+                    placeholder: @tr("Playlist name");
+                    read-only: !View.edit-ready;
+                    accepted => { Do.save-details(name.text, about.text, shown.on); }
+                }
+                about := Field {
+                    placeholder: @tr("Description");
+                    read-only: !View.edit-ready;
+                    accepted => { Do.save-details(name.text, about.text, shown.on); }
+                }
+            }
         }
         HorizontalLayout {
             spacing: 14px;
@@ -268,6 +316,115 @@ component DetailsSheet inherits Panel {
                 enabled: View.edit-ready && name.text != "";
                 clicked => { Do.save-details(name.text, about.text, shown.on); }
             }
+        }
+    }
+}
+
+/// One line of the conversation.
+component Bubble inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> mine;
+    alignment: root.mine ? end : start;
+    Rectangle {
+        width: min(280px, words.preferred-width + 28px);
+        height: words.preferred-height + 18px;
+        border-radius: 18px;
+        background: root.mine ? View.accent : Theme.faint;
+        words := Text {
+            x: 14px;
+            width: parent.width - 28px;
+            text: root.text;
+            color: root.mine ? Theme.on-accent : Theme.ink;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component DjSheet inherits Panel {
+    private property <bool> on: View.dj && View.playing;
+    width: 380px;
+    height: inner.preferred-height;
+    function send() {
+        if (wish.text != "") {
+            Do.wish(wish.text);
+            wish.text = "";
+        }
+    }
+    inner := VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+        HorizontalLayout {
+            spacing: 12px;
+            Image {
+                width: 48px;
+                height: 48px;
+                source: @image-url("icons/dj.svg");
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Text {
+                    text: "DJ";
+                    color: Theme.glow;
+                    font-family: Theme.display;
+                    font-size: 21px;
+                }
+                Text {
+                    text: root.on ? @tr("Is playing for you") : @tr("Picks songs for you and talks in between");
+                    color: Theme.soft;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+            }
+            VerticalLayout {
+                alignment: start;
+                IconButton {
+                    icon: @image-url("icons/close.svg");
+                    icon-size: 16px;
+                    label: @tr("Close");
+                    clicked => { View.sheet = ""; }
+                }
+            }
+        }
+        TextButton {
+            text: root.on ? @tr("Pause the DJ") : @tr("Start the DJ");
+            primary: !root.on;
+            clicked => { Do.play("spotify:playlist:37i9dQZF1EYkqdzj48dyYq"); }
+        }
+        if View.wish-said != "" : Bubble { text: View.wish-said; mine: true; }
+        if View.wish-said != "" : Bubble { text: View.wish-answer; }
+        if View.wish-said == "" : HorizontalLayout {
+            alignment: start;
+            spacing: 6px;
+            for idea in [@tr("Chill"), @tr("Party"), @tr("Workout"), @tr("Focus")] : Chip {
+                text: idea;
+                clicked => { Do.wish(idea); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            wish := Field {
+                horizontal-stretch: 1;
+                placeholder: @tr("What do you want to hear?");
+                accepted => { root.send(); }
+                init => { self.grab(); }
+            }
+            IconButton {
+                width: 44px;
+                height: 44px;
+                filled: true;
+                icon: @image-url("icons/right.svg");
+                label: @tr("Send");
+                enabled: wish.text != "";
+                clicked => { root.send(); }
+            }
+        }
+        Text {
+            text: @tr("Neverhush looks up what you write with Spotify's search. Only the Spotify app can chat with the DJ itself.");
+            color: Theme.soft;
+            font-size: 12px;
+            wrap: word-wrap;
         }
     }
 }
@@ -713,11 +870,15 @@ component ChangesSheet inherits Panel {
 }
 
 export component Sheets inherits Rectangle {
-    background: View.sheet == "devices" || View.sheet == "sleep" || View.sheet == "heart" ? transparent : #00000080;
+    background: View.sheet == "devices" || View.sheet == "sleep" || View.sheet == "heart" || View.sheet == "dj" ? transparent : #00000080;
     TouchArea {
         clicked => { View.sheet = ""; }
     }
     if View.sheet == "devices" : DeviceSheet {
+        x: parent.width - self.width - 26px;
+        y: parent.height - self.height - 118px;
+    }
+    if View.sheet == "dj" : DjSheet {
         x: parent.width - self.width - 26px;
         y: parent.height - self.height - 118px;
     }

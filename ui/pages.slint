@@ -318,7 +318,7 @@ export component CollectionPage inherits Rectangle {
             edited(text) => { Do.filter(text); }
         }
         Rectangle { horizontal-stretch: 1; }
-        for by in View.list-podcast ? [{ id: 0, name: @tr("Newest") }, { id: 1, name: @tr("Title") }, { id: 4, name: @tr("Length") }] : [{ id: 0, name: @tr("Original") }, { id: 1, name: @tr("Title") }, { id: 2, name: @tr("Artist") }, { id: 3, name: @tr("Album") }, { id: 4, name: @tr("Length") }] : VerticalLayout {
+        for by in View.list-book ? [{ id: 0, name: @tr("Original") }, { id: 1, name: @tr("Title") }, { id: 4, name: @tr("Length") }] : View.list-podcast ? [{ id: 0, name: @tr("Newest") }, { id: 1, name: @tr("Title") }, { id: 4, name: @tr("Length") }] : [{ id: 0, name: @tr("Original") }, { id: 1, name: @tr("Title") }, { id: 2, name: @tr("Artist") }, { id: 3, name: @tr("Album") }, { id: 4, name: @tr("Length") }] : VerticalLayout {
             alignment: center;
             Chip {
                 text: by.id == View.list-sort && View.list-reverse ? by.name + " ↑" : by.id == View.list-sort && by.id > 0 ? by.name + " ↓" : by.name;

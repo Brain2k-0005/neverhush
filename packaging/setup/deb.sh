@@ -21,7 +21,7 @@ Maintainer: Neverhush <53747224+Brain2k-0005@users.noreply.github.com>
 Homepage: https://neverhush.com
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
 Depends: $linked, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, xdg-utils
-Recommends: pulseaudio-utils
+Recommends: pulseaudio-utils, zenity | kdialog
 Description: Lightweight music player with Permaplay for Spotify Premium
  Neverhush plays through your Spotify Premium account and keeps the music going.
  A private project, not affiliated with Spotify. Test version.

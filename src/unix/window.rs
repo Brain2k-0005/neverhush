@@ -4,6 +4,7 @@ use slint::winit_030::WinitWindowAccessor;
 use slint::{PhysicalPosition, PhysicalSize};
 use std::io::ErrorKind;
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use std::thread;
@@ -80,6 +81,32 @@ pub fn browse(url: &str) {
             thread::spawn(move || child.wait());
         }
     }
+}
+
+/// Lets the user pick a picture with what the system brings along. `then` only gets called if there is one, or with an
+/// error if there is no dialog at all.
+pub fn pick_picture(_: &slint::Window, then: impl FnOnce(Result<PathBuf, ()>) + Send + 'static) {
+    const MAC: &str = "POSIX path of (choose file of type {\"public.jpeg\", \"public.png\"})";
+    let programs: &[(&str, &[&str])] = if cfg!(target_os = "macos") {
+        &[("osascript", &["-e", MAC])]
+    } else {
+        &[
+            ("zenity", &["--file-selection", "--file-filter=JPG, PNG | *.jpg *.jpeg *.png *.JPG *.JPEG *.PNG"]),
+            ("kdialog", &["--getopenfilename", ".", "*.jpg *.jpeg *.png *.JPG *.JPEG *.PNG"]),
+        ]
+    };
+    thread::spawn(move || {
+        for (program, args) in programs {
+            // If the program doesn't exist, the next one gets its turn.
+            let Ok(out) = Command::new(program).args(*args).stdin(Stdio::null()).stderr(Stdio::null()).output() else { continue };
+            let path = String::from_utf8_lossy(&out.stdout).trim_end_matches('\n').to_string();
+            if out.status.success() && !path.is_empty() {
+                then(Ok(path.into()));
+            }
+            return;
+        }
+        then(Err(()));
+    });
 }
 
 /// Returns `false` if Neverhush is already running. The running window then comes to the front.
